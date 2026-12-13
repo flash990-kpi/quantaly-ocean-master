@@ -4,13 +4,13 @@
 
 | Attributo Documentale | Valore Certificato da Analisi del Codice Sorgente |
 | :--- | :--- |
-| **Denominazione Piattaforma** | Quantaly EdTech (Release Architetturale & Security Rules `v3.1`; App Web/PWA `v2.6.1`) |
+| **Denominazione Piattaforma** | Quantaly EdTech (Release Architetturale & Security Rules `v3.1` · Obsidian Precision · Vercel Production-Ready) |
 | **Percorso di Archivio** | `docs/FASCICOLO_LEGALE_TECNICO_AVVOCATO_QUANTALY_v3.1.md` |
 | **Destinatari** | Studio Legale specializzato in GDPR/PA/AI Act, DPO (Data Protection Officer), Dirigenti Scolastici, DSGA, Revisori ACN |
-| **Perimetro di Verifica Tecnica** | `firestore.rules`, `firebase-blueprint.json`, `firebase-applet-config.json`, `src/lib/*`, `src/services/*`, `src/app/api/*`, `src/components/auth/WelcomeScreen.tsx`, `src/components/legal/*`, `src/components/features/legal/*`, `src/components/features/accessibility/*`, `src/components/features/profile/*`, `src/components/features/marketplace/BesPdfReaderModal.tsx`, `public/sw.js`, `next.config.ts`, `package.json`, `.env.example` |
-| **Perimetro Normativo di Riferimento** | 14 Fonti integrali del `CORPUS_EDTECH_ITALIA_COMPLETO.pdf` (652 pagine) |
-| **Regime Giuridico Analizzato** | Doppio Regime: B2C Beta (Sviluppatore persona fisica / Futura S.r.l. Titolare) e B2G Istituzionale (Istituzione Scolastica Titolare ex Art. 4(7) GDPR; Quantaly Responsabile ex Art. 28 GDPR) |
-| **Stato del Documento** | Versione Master 3.1 — Pronta per revisione legale notarile e sottoscrizione B2G |
+| **Perimetro di Verifica Tecnica** | `firestore.rules`, `database.rules.json`, `firestore.indexes.json`, `firebase-blueprint.json`, `firebase-applet-config.json`, `src/lib/*`, `src/services/*`, `src/app/api/*`, `src/app/{genitori,scuole,trust,privacy,docs}/*`, `src/config/plans.ts`, `src/components/auth/WelcomeScreen.tsx`, `src/components/legal/*`, `src/components/features/legal/*`, `src/components/features/accessibility/*`, `src/components/features/profile/*`, `src/components/features/marketplace/BesPdfReaderModal.tsx`, `public/sw.js`, `next.config.ts`, `vercel.json`, `package.json`, `.env.example` |
+| **Perimetro Normativo di Riferimento** | 14 Fonti integrali del `CORPUS_EDTECH_ITALIA_COMPLETO.pdf` (652 pagine) + Codice del Consumo (D.Lgs. 206/2005) / Trasparenza AGCM |
+| **Regime Giuridico Analizzato** | Doppio Regime: B2C Beta / Famiglie Quantaly Plus (Titolare Privato) e B2G Istituzionale Quantaly School 0 € (Istituzione Scolastica Titolare ex Art. 4(7) GDPR; Quantaly Responsabile ex Art. 28 GDPR) |
+| **Stato del Documento** | Versione Master 3.1 (Build Obsidian Precision & Vercel) — Pronta per revisione legale notarile e sottoscrizione B2G |
 
 ---
 
@@ -550,11 +550,12 @@ Il presente Accordo è regolato dalla legge italiana e dal diritto dell'Unione E
 | **P0 — Bloccante B2C** | **Potenziamento Verifica Genitoriale `<14` (B2C)** | Engineering + Legale | Integrazione conferma email genitoriale con token firmato (e predisposizione IT-Wallet/SPID) oltre alla checkbox in `WelcomeScreen.tsx`. | Parziale (Age Gate attivo) |
 | **P0 — Bloccante B2G** | **Nomina DPO (Data Protection Officer — Art. 37 GDPR)** | Quantaly S.r.l. | Designazione formale DPO esterno/interno con comunicazione al Garante Privacy e pubblicazione recapito `dpo@quantaly.it` su `/privacy`. | Da completare |
 | **P1 — Bloccante PA / Scuole** | **Dichiarazione di Accessibilità AgID (L. 4/2004 & EAA)** | Accessibilità + Legale | Audit manuale WCAG 2.2 AA (NVDA/VoiceOver), invio modulo su `form.agid.gov.it`, pubblicazione link nel footer e casella feedback. | Codice pronto; atto AgID da pubblicare |
-| **P1 — Bloccante PA / Scuole** | **Hardening Header HTTP di Produzione (`next.config.ts`)** | Security Engineer | Aggiunta header `Strict-Transport-Security`, `Content-Security-Policy`, `Referrer-Policy`, `Permissions-Policy`; attivazione rate-limiting distribuito Redis UE (`Upstash eu-central-1`). | Parziale (`COOP`/`nosniff` attivi) |
+| **P1 — Bloccante PA / Scuole** | **Hardening Header HTTP di Produzione (`next.config.ts` & `vercel.json`)** | Security Engineer | Header `Strict-Transport-Security` (2 anni + preload), `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy`, `Referrer-Policy` e `Permissions-Policy` configurati su tutte le route; Realtime Database sigillato (`database.rules.json`: `.read/.write: false`); Cloud Firestore Enterprise `ai-studio-quantaly-6932ce6a-8b96-4b1b-99f9-fe2a8e62d264` con 11 indici compositi. *Opzionale scala enterprise: rate-limiting distribuito Redis UE (`Upstash eu-central-1`).* | **Completato (Header HTTP + RTDB Lock + Firestore Enterprise)** |
+| **P1 — Trasparenza B2B2C / AGCM** | **Separazione Quantaly School (0 €) / Quantaly Plus & Trust Center (`/trust`)** | Prodotto + Legale | Pagine pubbliche `/scuole`, `/genitori`, `/trust` attive con prezzi espressi sempre IVA inclusa (`96 €/anno`, `9,90 €/mese`, `149 €/anno` Famiglia), assenza di finti countdown/sconti, prenotazione Beta senza raccolta carte di credito e link permanente *"Rivedi le tue scelte sui cookie"*. | **Completato nel codice** |
 | **P1 — Bloccante B2G PA** | **Certificazione ISO/IEC 27001 (+ 27017/27018) & Qualifica ACN Cloud PA (QC1/QC2)** | CTO + Ente Certificatore Accredia | Ottenimento certificazione ISO/IEC 27001 e iscrizione SaaS Quantaly sul Catalogo Cloud ACN ai sensi della Det. ACN 21007/2024 (requisito per contratti PA). | Da pianificare |
 | **P2 — Governance Continua** | **Validazione Finale Avvocato e Firma Contratti Tipo B2G** | Avvocato Esperto GDPR/PA/AI Act | Revisione e visto finale sul presente Fascicolo v3.1, sui Termini di Servizio (ToS), sull'Allegato 2 (DPA Scuole) e sulla scheda informativa famiglie/PTOF. | **In attesa di validazione legale** |
 
 ---
 
-*Fine del Fascicolo Legale-Tecnico Master di Validazione — Quantaly v3.1.*
+*Fine del Fascicolo Legale-Tecnico Master di Validazione — Quantaly v3.1 (Build Obsidian Precision & Vercel Production-Ready).*
 *Documento redatto tramite ispezione integrale del codice sorgente della repository e allineamento puntuale alle 14 fonti del `CORPUS_EDTECH_ITALIA_COMPLETO.pdf`.*

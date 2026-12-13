@@ -117,14 +117,14 @@ export default function PublicProfileModal({
 
         <dl className="divide-y divide-[#1E2026] border-y border-[#1E2026] text-sm">
           <div className="py-2.5 flex items-center justify-between gap-4">
-            <dt className="text-[#9A9DA6]">Codice Chat E2EE</dt>
+            <dt className="text-[#9A9DA6]">Codice Quantaly</dt>
             <dd className="flex items-center gap-2">
               <span className="font-mono font-semibold text-[#FF6B2B]">{targetUser.userCode}</span>
               <button
                 type="button"
                 onClick={() => void handleCopyCode()}
                 className="p-1 rounded-md text-[#9A9DA6] hover:text-white hover:bg-[#141518]"
-                title="Copia codice utente"
+                title="Copia Codice Quantaly"
               >
                 {copiedCode ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -147,9 +147,9 @@ export default function PublicProfileModal({
             </dd>
           </div>
           <div className="py-2.5 flex items-center justify-between gap-4">
-            <dt className="text-[#9A9DA6]">Punti accumulati</dt>
+            <dt className="text-[#9A9DA6]">Crediti QNT</dt>
             <dd className="font-semibold text-[#FF6B2B] tabular-nums">
-              {(targetUser.qntTokens ?? 0).toLocaleString('it-IT')} $QNT
+              {(targetUser.qntTokens ?? 0).toLocaleString('it-IT')} QNT
             </dd>
           </div>
         </dl>

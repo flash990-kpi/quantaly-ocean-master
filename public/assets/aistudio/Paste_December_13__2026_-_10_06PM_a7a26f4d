@@ -1,0 +1,250 @@
+# INCARICO ESECUTIVO: REBRANDING MASTER "OBSIDIAN PRECISION" & FUNNEL B2B2C — QUANTALY v3.1
+
+## 1. OBIETTIVO ARCHITETTURALE E DI BRAND
+Devi eseguire un rebranding completo, coerente e di livello industriale della piattaforma **Quantaly v3.1** (Next.js 15 App Router, React 19, TypeScript, Tailwind CSS, Framer Motion, Firebase/Firestore v3.1) per posizionarla nella fascia massima del mercato EdTech italiano (modello **B2B2C**: **0 € per le scuole**, **Quantaly Plus a 96 €/anno IVA inclusa per le famiglie**, **Sponsor STEM su Quantaly Awards**).
+
+Il design, il micro-copy e l'architettura esperienziale devono applicare cinque principi rigorosi:
+1. **Impute & Precisione Sensoriale:** Estetica minimalista di lusso tecnologico (palette Obsidian ad alto contrasto, tipografia chirurgica, spazi vuoti generosi, fisica delle animazioni calibrata e mai frenetica). Zero estetica "scolastica", zero clipart/mascotte, zero linguaggio "clinico/medico" sulle funzioni di accessibilità.
+2. **Think Human (Sottrazione Lessicale):** Eliminare ogni termine ingegneristico o burocratico dall'interfaccia utente (es. mai mostrare agli studenti o ai genitori sigle come "ECDH P-256", "AES-256-GCM", "Neuro-Semantic Reflow", "AST", "IndexedDB", "Art. 32"). Tutto il dettaglio tecnico-legale resta protetto e consultabile nel **Trust Center (`/trust`)** e su `/privacy`.
+3. **Primi 60 Secondi & Mere Touch:** Lo studente deve sperimentare il primo momento di valore tangibile entro 30 secondi dall'ingresso (trasformazione istantanea di un testo denso con *Lettura Chiara*).
+4. **Funnel "Chiedi a un Genitore" (Conversione B2B2C senza attrito):** Lo studente non paga; quando incontra uno dei 3 limiti di valore domestico, genera in 1 clic un link WhatsApp verso una pagina genitori (`/genitori`) progettata come un "unboxing digitale" con prova visiva interattiva, ancoraggio razionale del prezzo (IVA inclusa) e trasparenza totale.
+5. **Regola "Live Oggi" (Zero Promesse Ingannevoli):** Ogni singola affermazione su landing page, modali e `/scuole` deve descrivere esclusivamente funzionalità realmente funzionanti oggi in Quantaly v3.1. Nessun countdown finto, nessuno sconto barrato artificioso, nessuna clausola nascosta in corpo minuscolo.
+
+---
+
+## 2. VINCOLI INVIOLABILI DI NON-REGRESSIONE LEGALE & FIX RESIDUI v3.1
+Prima di toccare qualsiasi UI, rispetta tassativamente questi vincoli (NON rompere alcun presidio certificato nel Fascicolo v3.1):
+- **NON modificare la logica di sicurezza di `firestore.rules` v3.1**, `src/lib/firebaseAdmin.ts`, `src/lib/cryptoE2E.ts`, `src/lib/piiRedactor.ts`, `src/lib/mathVerifier.ts` e le rotte server-authoritative `/api/marketplace/*`, `/api/awards/wall`, `/api/ai`, `/api/moderation`.
+- **Mantieni intatto l'Age Gate bloccante (`14_plus` | `under_14` + `parentalConsentDeclared`)** in `src/components/auth/WelcomeScreen.tsx` (Art. 8 GDPR & Art. 2-quinquies D.Lgs. 196/2003): ridisegnalo visivamente per renderlo pulito e immediato, ma lascia intatti `validateAgeGate()` e gli attributi `disabled`.
+- **Mantieni intatta la conformità Garante Cookie 10/06/2021** in `src/components/legal/CookieConsentBanner.tsx`, `src/components/features/legal/LegalPolicyView.tsx` e `src/services/legalService.ts`: opt-in puro (`false` di default), pulsante `X` in alto a destra = solo tecnici, parità visiva e altezza `min-h-[44px]` sui pulsanti "Solo essenziali" e "Accetta tutti", TTL 180 giorni, nessun cookie wall, link persistente di revoca nel footer.
+- **Mantieni intatta la neutralità non diagnostica (Art. 9 GDPR / L. 170/2010)** in `AccessibilitySettingsView.tsx` e `NeuroSettings`: mantieni i 4 `visualProfileId` neutri (`standard`, `high-readability`, `focus-assist`, `high-contrast`) e il disclaimer esplicito di natura puramente ergonomica e non clinica.
+- **Mantieni intatta la trasparenza Art. 50 EU AI Act:** ogni output di `/api/ai` e i riepiloghi AI devono continuare a mostrare in modo elegante ma chiaro il badge "Supporto AI · Verifica sempre con i tuoi testi e docenti" (HITL).
+- **Mantieni intatta l'accessibilità WCAG 2.2 AA:** skip-link `#main-content`, landmark ARIA, contrasto testo primario >15:1 e secondario >7:1, target touch >= 44px, rispetto integrale di `prefers-reduced-motion` e `.reduced-motion-mode`.
+
+### Fix tecnici obbligatori da eseguire in questo stesso ciclo (chiusura audit v3.1):
+1. **`src/config/defaults.ts` (`DEFAULT_LEGAL_POLICY`):** aggiorna `version` da `'1.0.0'` a `'3.1.0'` e `lastUpdated` da `'2025-05-01'` alla data corrente `'2026-12-13'`.
+2. **Sanitizzazione contatti pubblici:** sostituisci nei testi pubblici e nei PDF scaricabili dagli utenti l'email hardcoded `quantalyarchitect@gmail.com` con `process.env.NEXT_PUBLIC_PRIVACY_EMAIL || 'privacy@quantaly.it'` (e `dpo@quantaly.it` per il recapito DPO), lasciando invariate le regole interne di sicurezza se necessarie o leggendole da config. Nella versione pubblica del Fascicolo / Trust Center, NON esporre l'ID prototipale `project-6fb4d50b-98b8-4d18-b45` né dettagli interni sulla funzione `isPrimaryLegalOwner()`.
+3. **Hardening HTTP in `next.config.ts`:** aggiungi agli header HTTP esistenti (`X-Content-Type-Options`, `Cross-Origin-Opener-Policy`) anche:
+   - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+   - `Referrer-Policy: strict-origin-when-cross-origin`
+   - `Permissions-Policy: camera=(), microphone=(self), geolocation=()`
+   *(verifica che non blocchino il popup di Google OAuth né la Web Speech API / WebGPU)*.
+
+---
+
+## 3. DESIGN SYSTEM "OBSIDIAN PRECISION" (`src/app/globals.css` & Tailwind)
+Applica in modo uniforme su tutta l'applicazione e sulle nuove pagine pubbliche questo linguaggio visivo:
+
+- **Palette Cromatica Rigorosa:**
+  - Background primario: `#000000` (nero puro OLED)
+  - Superficie elevata (card / pannelli): `#0D0E10` con bordo hairline `1px solid rgba(255, 255, 255, 0.08)` (hover: `rgba(255, 255, 255, 0.16)`)
+  - Superficie secondaria (input / pill / badge): `#16171A`
+  - Testo primario: `#F5F5F7` (rapporto contrasto > 18:1 su `#000000`)
+  - Testo secondario: `#9A9DA6` (rapporto contrasto > 7:1 su `#000000`)
+  - CTA primaria (massima eleganza): Sfondo `#F5F5F7`, testo `#000000`, `rounded-full` o `rounded-xl`, `font-medium`, hover `#FFFFFF` con transizione morbida `200ms`.
+  - CTA secondaria: Sfondo trasparente o `#16171A`, testo `#F5F5F7`, bordo `1px solid rgba(255, 255, 255, 0.14)`.
+  - Accento chirurgico (solo focus ring accessibilità, stati attivi selezionati e indicatori chiave): `#FF6B2B` (già coerente con `.focus-highlight-mode` in `globals.css`) e verde verifica `#30D158` solo per conferme crittografiche/compliance.
+  - **Preserva integralmente** tutte le modalità di lettura compensativa (`.high-contrast-mode`, `.sepia-mode`, `.soft-cream-mode`, `.monochrome-mode`) e le variabili CSS `--bes-*`.
+
+- **Tipografia & Ritmo:**
+  - Titoli Hero e di sezione: `tracking-[-0.03em]`, `leading-[1.06]`, `font-semibold`, mai tutto maiuscolo nei titoli lunghi.
+  - Numeri, prezzi e statistiche: usa sempre `tabular-nums`.
+  - Spaziatura delle pagine pubbliche (`/`, `/scuole`, `/genitori`, `/trust`): `max-w-5xl` o `max-w-6xl`, padding verticale ampio (`py-24 md:py-32`), una sola idea forte per viewport.
+
+- **Fisica delle Animazioni (Framer Motion — Effetto "Packaging Room"):**
+  - Crea un modulo centralizzato `src/lib/motionConfig.ts` con:
+    - `OBSIDIAN_SPRING = { type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }`
+    - `OBSIDIAN_EASE = [0.22, 1, 0.36, 1]` (curva Apple-like fluida e priva di rimbalzi giocattolosi)
+  - Ogni componente animato deve leggere `useReducedMotion()` e disattivare le transizioni quando l'utente ha attivato la riduzione del movimento.
+
+---
+
+## 4. DIZIONARIO GLOBALE DI NAMING (SOSTITUZIONE UI — ZERO ROTTURA SCHEMA DB)
+Rinomina **esclusivamente le etichette visibili nell'interfaccia utente** (NON rinominare collezioni Firestore, chiavi API o tipi TypeScript interni) secondo questa tabella rigorosa:
+
+| Termine tecnico/attuale nella UI | Nuovo Nome Ufficiale Quantaly | Micro-descrizione umana (max 8 parole) |
+| :--- | :--- | :--- |
+| *Neuro-Semantic Reflow / Convertitore PDF BES-DSA* | **Lettura Chiara** | Trasforma qualsiasi PDF in una pagina riposante. |
+| *Tutor AI Socratico / Hybrid AI / DeepSeek* | **Quantaly Tutor** | Ti guida passo-passo finché non ci arrivi da solo. |
+| *Local Vault IndexedDB* | **Libreria Privata** | I tuoi libri e appunti, sempre pronti offline. |
+| *Chat E2EE Zero-Trust* | **Messaggi Protetti** | Chat private che nemmeno noi possiamo leggere. |
+| *Marketplace Peer-to-Peer* | **Archivio di Classe** | Appunti verificati condivisi tra studenti. |
+| *Quantaly Awards / The Wall* | **Quantaly Awards** | Sfide STEM tra scuole. Punteggi verificati. |
+| *userCode (`QNT-XXXX-XXXX`)* | **Codice Quantaly** | Connettiti in classe senza dare email o telefono. |
+| *qntTokens* | **Crediti QNT** | Crediti di studio non monetari guadagnati in app. |
+| *Impostazioni Neuro / BES* | **Comfort Visivo** | Caratteri, spaziatura e voce calibrati sui tuoi occhi. |
+
+---
+
+## 5. REDESIGN DEI "PRIMI 60 SECONDI" & ASSET DISTINTIVI IN APP
+
+### 5.1 `src/components/auth/WelcomeScreen.tsx`
+- Ridisegna la schermata d'accesso su fondo `#000000` centrata, ultra-pulita, con il marchio **Quantaly** e il sottotitolo: *"Il tuo spazio di studio. Chiaro, veloce, protetto."*
+- **Age Gate elegante (zero attrito emotivo, 100% conforme):**
+  - Due card tattili affiancate con altezza >= 56px: `[ Ho 14 anni o più ]` | `[ Ho meno di 14 anni ]`.
+  - Se selezionato `< 14 anni`, compare con transizione fluida `OBSIDIAN_EASE` il box sobrio di autorizzazione del genitore/tutore legale (checkbox `false` di default, link diretto a `/privacy`, pulsanti login disabilitati finché non confermato).
+- Subito sotto i pulsanti di accesso (`Continua con Google Workspace` e `Accedi con Email`), inserisci una singola riga sobria di fiducia: *"Zero pubblicità · Messaggi cifrati · Isolamento per istituto"* con link al **Trust Center (`/trust`)**.
+
+### 5.2 "Momento Magico" nei Primi 30 Secondi (Componente `src/components/features/onboarding/FirstMagicMoment.tsx`)
+- Al primo accesso di un nuovo utente (controllato con flag locale non invasivo, sempre saltabile in 1 clic con *"Vai subito alla Dashboard"*), mostra una schermata interattiva di 1 solo passaggio:
+  - Titolo: **"Prova Lettura Chiara adesso."**
+  - Mostra una pagina realistica di un capitolo di fisica/storia impaginato in modo fitto e faticoso, con un singolo pulsante centrale bianco: **"Trasforma per i tuoi occhi"** (oppure *"Carica un tuo PDF"*).
+  - Al clic, il testo si espande fluidamente con `OBSIDIAN_SPRING` applicando font leggibile, spaziatura ariosa, sillabazione bicolore e un pulsante `Ascolta ad alta voce` (Web Speech API).
+  - Effetto psicologico: innesca subito il *Mere Touch* e l'effetto dotazione senza dover leggere alcun manuale.
+
+### 5.3 Asset Distintivo su ogni PDF Esportato (`src/lib/besPdfConverter.ts`)
+- In ogni pagina del PDF A4 generato da `besPdfConverter.ts`, aggiungi un piè di pagina ultra-discreto in grigio neutro (`#8E8E93`, 8pt, allineato pulito vicino al numero di pagina):
+  `Impaginato con Lettura Chiara · Quantaly`
+- Deve essere elegante, sobrio e mai invasivo (il nostro asset distintivo di riprova sociale quando i ragazzi condividono gli appunti in classe).
+
+### 5.4 Badge Identitario `Codice Quantaly` (`ProfileSettings.tsx`)
+- Mostra il `userCode` (`QNT-XXXX-XXXX`) in una card metallica/scura minimalista stile pass digitale con pulsante **Copia codice** in 1 clic e sottotitolo: *"Condividilo coi compagni per chattare in Messaggi Protetti senza scambiare il numero di telefono."*
+
+---
+
+## 6. MOTORE DI MONETIZZAZIONE B2B2C: I 3 TRIGGER & LA PAGINA GENITORI (`/genitori`)
+
+### 6.1 Architettura Chiara dei Piani (Prezzi Trasparenti IVA Inclusa — Regola AGCM)
+Crea un file di configurazione centrale `src/config/plans.ts` con la definizione esatta dei piani (tutti i prezzi B2C espressi **IVA inclusa**, con dettaglio trasparente del rinnovo e disdetta in 1 clic):
+
+1. **Quantaly School (Gratis — 0 € per sempre):**
+   - Inclusi illimitati: Messaggi Protetti (E2EE), Aule Meet di istituto, Archivio di Classe, Comfort Visivo sull'interfaccia e su testi/PDF fino a 5 pagine, Quantaly Awards, **3 sessioni al giorno di Quantaly Tutor**, 1 simulazione di prova per materia.
+2. **Quantaly Plus (Famiglie):**
+   - **Piano Annuale (Consigliato):** **96 €/anno IVA inclusa** *(8 €/mese · risparmi 22,80 € rispetto al mensile)*.
+   - **Piano Mensile:** **9,90 €/mese IVA inclusa** *(nessun vincolo, disdici quando vuoi in 1 clic)*.
+   - **Quantaly Plus Famiglia (fino a 3 figli):** **149 €/anno IVA inclusa** *(4,14 €/mese a profilo · risparmi 48% rispetto a 3 piani separati)*.
+   - Sblocca: **Quantaly Tutor illimitato 24/7** con verifica matematica esatta; **Lettura Chiara illimitata su libri e PDF multipagina** con salvataggio offline nella *Libreria Privata*; **Simulazioni complete illimitate** (verifiche, INVALSI, Maturità) con piano di recupero errori; **Riepilogo settimanale Metodo di Studio** opzionale per i genitori (zero accesso alle chat private dello studente).
+
+### 6.2 Componente Paywall Non Invasivo (`src/components/features/plus/PlusUpgradeSheet.tsx`)
+NON interrompere mai le funzioni scolastiche gratuite (chat, aule, avvisi, lettura base). Mostra `PlusUpgradeSheet` esclusivamente quando un utente su piano Free attiva uno di questi **3 trigger di alto valore**:
+1. **`tutor_limit`**: alla 4ª richiesta giornaliera su `Quantaly Tutor` (contatore chiaro visibile in modo discreto: *"3 di 3 sessioni gratuite di oggi usate"*).
+2. **`pdf_full_book`**: quando l'utente carica in *Lettura Chiara* un PDF oltre le 5 pagine da convertire e salvare offline.
+3. **`exam_sim`**: quando l'utente avvia una simulazione completa di verifica / INVALSI / Maturità oltre la prova gratuita.
+
+**Design e Azioni di `PlusUpgradeSheet.tsx`:**
+- Titolo contestuale empatico (es. su `tutor_limit`: *"Hai finito le 3 sessioni gratuite di oggi."* / Sottotitolo: *"Continua ad allenarti senza limiti con Quantaly Plus."*).
+- **CTA Primaria (per studenti minorenni/dipendenti):** **"Chiedi a un genitore su WhatsApp"**
+  - Genera un link univoco verso `/genitori?name=[firstName]&trigger=[trigger]&school=[schoolName]` e apre `https://wa.me/?text=...` con un messaggio naturale e mai imbarazzante:
+    > *"Ciao! Sto usando Quantaly per studiare (l'app che usiamo anche a scuola) e mi aiuta un sacco con gli esercizi e i PDF. Ho finito le domande gratuite di oggi: se hai 2 minuti dai un'occhiata qui a Quantaly Plus così vedi come funziona: [LINK]"*
+  - Include anche un pulsante secondario **"Copia il link per i genitori"** e **"Attiva tu direttamente"** (per studenti maggiorenni o genitori già al dispositivo).
+
+### 6.3 Pagina "Unboxing Digitale" per i Genitori (`src/app/genitori/page.tsx`)
+Questa è la pagina più importante del funnel. Deve convertire un genitore scettico in 5 minuti grazie a **prova visiva, ancoraggio razionale e fiducia istituzionale**. Costruiscila con queste 6 sezioni esatte su fondo Obsidian:
+
+1. **Intestazione Personalizzata (Hero Empatica):**
+   - Badge superiore: `QUANTALY PLUS · PER LE FAMIGLIE`
+   - Titolo: **"[Nome] sta studiando su Quantaly."** *(fallback se parametro assente: "Il tutor che insegna a ragionare. Non a copiare.")*
+   - Sottotitolo: *"A scuola Quantaly è gratuito. A casa, Quantaly Plus sblocca il Tutor illimitato con calcolo verificato e la conversione di interi libri e PDF in lettura chiara offline."*
+2. **Prova Visiva 1 — Slider Interattivo "Prima / Dopo" (*Lettura Chiara*):**
+   - Un vero componente interattivo trascinabile dal genitore (slider a tendina):
+     - Sinistra (*"PDF scolastico originale"*): testo compatto, margini stretti, difficile da scorrere.
+     - Destra (*"Trasformato con Lettura Chiara"*): font ad alta leggibilità, sillabazione fonetica italiana, interlinea ampia, lettura vocale evidenziata parola per parola.
+   - Didascalia: **"Ogni libro, finalmente leggibile in un secondo."**
+3. **Prova Visiva 2 — Confronto Diretto "AI Generica vs. Quantaly Tutor":**
+   - Due card affiancate con un esempio reale di equazione di fisica/matematica:
+     - Card spenta (*"Chat generiche"*): *"Ecco la soluzione pronta: x = 4. Copiala sul quaderno."*
+     - Card illuminata (*"Quantaly Tutor"*): *"Ottimo inizio. Prima di isolare la x, guarda il segno davanti alla parentesi: cosa succede se porti -3 dall'altra parte?"* + badge `Calcolo verificato simbolicamente`.
+   - Didascalia: **"Non fa i compiti al posto suo. Lo accompagna finché non capisce davvero."**
+4. **Ancoraggio Razionale del Prezzo (Sezione Confronto Onesto):**
+   - Titolo: **"Meno di tre ore di ripetizioni. Per un anno intero."**
+   - 3 righe comparative essenziali con `tabular-nums`:
+     - *Ripetizioni private (2–3 ore una sola volta)* → **75 € – 110 €**
+     - *Software compensativi tradizionali (1 solo PC)* → **180 € – 250 €**
+     - **Quantaly Plus Annuale (24/7 su telefono, tablet e PC)** → **96 €/anno IVA inclusa (8 €/mese)**
+   - Selettore pulito tra **Annuale (96 €/anno — Consigliato)**, **Mensile (9,90 €/mese)** e **Famiglia fino a 3 figli (149 €/anno)**.
+   - Nota chiara e leggibile (NON in carattere minuscolo): *"Tutti i prezzi includono l'IVA. Rinnovo automatico disattivabile in 1 clic dal profilo in qualsiasi momento, senza penali."*
+   - Pulsante CTA predisposto per il checkout (`Attiva Quantaly Plus` — collegabile a Stripe Checkout / Apple Pay / Google Pay; in fase Beta senza gateway attivo mostra un modulo pulito di accesso prioritario / attivazione beta senza raccogliere carte finte).
+5. **Manifesto Privacy in 3 Righe (Fiducia Genitoriale):**
+   - Titolo: **"Quello che studia su Quantaly resta suo."**
+   - 3 punti netti:
+     - **Zero pubblicità e zero profilazione commerciale** sui minori.
+     - **Anonimizzazione automatica:** prima di ogni risposta del Tutor, il sistema rimuove nomi, email, telefoni e codici fiscali.
+     - **Zero diagnosi cliniche:** le impostazioni di lettura sono solo preferenze visive, nel pieno rispetto del GDPR e della Legge 170/2010.
+   - Link diretto: `Esplora il Trust Center e scarica la documentazione tecnica →` (`/trust`).
+6. **FAQ Essenziali (4 domande secche in accordion):**
+   - *"Perché devo pagare se la scuola lo usa gratis?"*
+   - *"È davvero diverso da ChatGPT?"*
+   - *"Posso disdire quando voglio?"*
+   - *"I dati di mio figlio vengono usati per addestrare l'AI?"* (Risposta netta: *"No. Mai."*)
+
+---
+
+## 7. NUOVE PAGINE PUBBLICHE DI POSIZIONAMENTO (`/`, `/scuole`, `/trust`)
+
+### 7.1 Landing Page Pubblica (`src/app/page.tsx` o rotta marketing dedicata se `/` apre direttamente l'app)
+*(Nota architetturale: se oggi `/` renderizza direttamente l'app autenticata, mantieni l'esperienza fluida mostrando la Landing Page ai visitatori non autenticati con accesso immediato in 1 clic a `WelcomeScreen` / Login, oppure crea una rotta pulita verificando che `/`, `/privacy` e `/api/compliance/dpia` continuino a rispondere `200 OK` senza errori).*
+
+Struttura della Landing Page (stile Apple: 1 idea forte per blocco, copy asciutto, zero rumore):
+- **Navbar Sticky Minimalista (vetro scuro `backdrop-blur-md bg-black/75 border-b border-white/10`):**
+  - Sinistra: Logo **Quantaly**
+  - Centro: `Lettura Chiara` · `Tutor` · `Per le Scuole` (`/scuole`) · `Privacy` (`/trust`)
+  - Destra: `Accedi` (testo) + `Inizia gratis` (pill bianco)
+- **Sezione 1 — Hero:**
+  - Titolo: **"Studia la metà del tempo. Capisci il doppio."**
+  - Sottotitolo: *"Lo spazio di studio per le scuole superiori: trasforma i PDF impossibili in lettura chiara e allenati con un Tutor che ti fa ragionare."*
+  - CTA: `[ Inizia gratis ]` · `[ Sei una scuola? Attiva a 0 € → ]`
+  - Visual: Mockup interattivo/pulito dell'app su sfondo Obsidian (nessun gradiente caotico).
+- **Sezione 2 — Lettura Chiara (Bento / Full-bleed):**
+  - Titolo: **"Ogni libro, finalmente leggibile."**
+  - Copy: *"Carica un PDF scolastico. In un secondo si adatta ai tuoi occhi con caratteri ad alta leggibilità, sillabazione italiana e lettura vocale sincronizzata. Salvalo nella tua Libreria Privata e usalo anche offline."*
+- **Sezione 3 — Quantaly Tutor:**
+  - Titolo: **"Non ti dà la risposta da copiare. Ti fa arrivare al 10."**
+  - Copy: *"Progettato per farti ragionare passo-passo sulle materie scientifiche e umanistiche. Ogni calcolo matematico è verificato da un motore deterministico: niente numeri inventati."*
+- **Sezione 4 — Messaggi Protetti & Quantaly Awards (2 card affiancate):**
+  - Card 1: **"Messaggi Protetti."** *"Chat di classe cifrate end-to-end con chiavi custodite sul tuo dispositivo. Nemmeno noi possiamo leggerle."*
+  - Card 2: **"Quantaly Awards."** *"Sfida i compagni e gli altri istituti su materie STEM con punteggi certificati server-side."*
+- **Sezione 5 — Manifesto Privacy (Sezione dedicata ad alto impatto):**
+  - Titolo: **"La privacy non è una funzione in più. È il punto di partenza."**
+  - 3 numeri/fatti concreti: `0` pubblicità o tracker · `8` categorie di dati oscurate prima dell'AI · `100%` isolamento per codice meccanografico d'istituto.
+  - Link: `Scopri come proteggiamo i tuoi dati nel Trust Center →` (`/trust`)
+- **Sezione 6 — Per le Scuole (Callout Istituzionale):**
+  - Titolo: **"Gratis per ogni scuola italiana. Attiva in 24 ore."**
+  - Copy: *"Nessuna gara d'appalto, nessun costo sul bilancio d'istituto. Isolamento per codice MIUR, DPA ex Art. 28 GDPR pronto e conformità alle Linee Guida MIM sull'IA."*
+  - CTA: `[ Vai all'area Dirigenti e Docenti → ]` (`/scuole`)
+- **Footer Pulito & Conforme:**
+  - Link essenziali: `Informativa Privacy & Cookie` (`/privacy`), `Trust Center` (`/trust`), `Dichiarazione di Accessibilità` (`/privacy#accessibilita`), `Per le Scuole` (`/scuole`), `Per le Famiglie` (`/genitori`) + pulsante persistente obbligatorio **`Rivedi le tue scelte sui cookie`**.
+
+### 7.2 Pagina Istituti Scolastici (`src/app/scuole/page.tsx`)
+Rivolta a **Dirigenti Scolastici, DSGA, Animatori Digitali e Referenti BES/DSA**:
+- Hero: **"Porta l'AI sicura e l'inclusione in tutta la scuola. A costo zero."**
+- Sottotitolo: *"Quantaly è gratuito per gli istituti scolastici. Si integra con Google Workspace, isola i dati tramite il vostro codice meccanografico MIUR e fornisce tutta la documentazione GDPR pronta per il PTOF."*
+- **4 Card Istituzionali:**
+  1. **Zero costi sul Programma Annuale:** nessun impegno di spesa, nessuna procedura MEPA richiesta per la versione scolastica gratuita.
+  2. **Governance Chiara (Art. 28 GDPR):** la Scuola resta Titolare del trattamento; Quantaly opera come Responsabile con isolamento logico `miurCode`.
+  3. **Inclusione Universale senza Stigmi (L. 170/2010 & Dir. BES):** strumenti compensativi disponibili per l'intera classe senza raccogliere alcuna diagnosi clinica.
+  4. **AI Antropocentrica (Linee Guida MIM & EU AI Act):** solo supporto didattico maieutico, zero valutazioni automatizzate, redazione automatica dei dati personali nei prompt.
+- **Sezione Download Immediato (Kit Dirigente & DPO):**
+  - Pulsante 1: `Scarica la DPIA PDF (Art. 35 GDPR)` → collegato all'endpoint reale `/api/compliance/dpia`.
+  - Pulsante 2: `Consulta il Trust Center e lo Schema DPA Art. 28` → `/trust`.
+- **Richiesta Attivazione Istituto Pilota (Form essenziale):** Denominazione Istituto, Codice Meccanografico MIUR, Email istituzionale (`@istruzione.it`), Ruolo (Dirigente / Animatore Digitale / Docente / DSGA).
+
+### 7.3 Trust Center Pubblico (`src/app/trust/page.tsx`)
+Trasforma la tua blindatura v3.1 in un vantaggio competitivo visibile in stile *Apple Privacy*:
+- Hero: **"Trasparenza verificabile. Non parole."**
+- **Scheda Sintetica dei 4 Pilastri Tecnici** spiegati in italiano limpido:
+  1. Crittografia End-to-End sulle chat private (`Messaggi Protetti`).
+  2. Scudo PII automatico prima di ogni richiesta AI (`Quantaly Tutor`).
+  3. Zero cookie pubblicitari e zero profilazione dei minori.
+  4. Portabilità dei dati in 1 clic in formato aperto JSON (Art. 20 GDPR / CAD).
+- **Quadro Normativo Italiano ed Europeo:** riepilogo pulito delle 14 fonti coperte (GDPR, Codice Privacy, Garante Cookie, EU AI Act, L. 132/2025, Linee Guida MIM & AgID, Legge Stanca, L. 170/2010, CAD, ACN).
+- **Area Documentazione Scaricabile:**
+  - Badge stato trasparente: *"Documentazione tecnico-normativa v3.1 — predisposta per validazione legale"*.
+  - Download DPIA (`/api/compliance/dpia`), collegamento diretto a `/privacy` e vista consultabile dello Schema DPA Art. 28.
+
+---
+
+## 8. QUANTALY AWARDS — CARD CONDIVISIBILE DI RIPROVA SOCIALE
+In `AwardsView` (al completamento di una sfida su `/api/awards/wall`), aggiungi un pulsante elegante **"Condividi risultato"** che renderizza una **Recap Card** minimalista (formato 9:16 per storie Instagram/TikTok o 1:1) su fondo `#000000` con:
+- Logo Quantaly + badge *Quantaly Awards*
+- Materia, accuratezza (%), punteggio certificato e nome istituto (senza esporre dati sensibili o email)
+- Chiusura discreta: `Studiato su Quantaly`
+
+---
+
+## 9. CHECKLIST DI VERIFICA OBBLIGATORIA PRIMA DI CONCLUDERE
+Al termine dell'implementazione, esegui e verifica realmente tutti questi punti riportandomi un report sintetico finale:
+1. `npm run build` (o `tsc --noEmit`) concluso con **0 errori e 0 warning bloccanti**.
+2. Verifica che `/`, `/scuole`, `/genitori`, `/trust`, `/privacy` e `/api/compliance/dpia` rispondano correttamente (`200 OK`) e che tutte le API protette continuino a rispondere `401 Unauthorized` senza token Firebase.
+3. Verifica che nessun testo visibile all'utente nella UI principale contenga ancora termini interni (`Neuro-Semantic Reflow`, `qntTokens`, `Zero-Trust E2EE`, `IndexedDB`).
+4. Verifica che Age Gate (`under_14`), Cookie Banner (opt-in `false`, `X` = solo tecnici, TTL 180 gg), disclaimer L. 170/2010 e badge Art. 50 AI Act siano 100% integri e funzionanti.
+5. Verifica che `DEFAULT_LEGAL_POLICY` riporti versione `3.1.0` e che nessuna email personale privata o ID prototipale Firebase compaia nelle pagine pubbliche `/trust` o `/scuole`.

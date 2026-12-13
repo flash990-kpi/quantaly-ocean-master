@@ -55,10 +55,14 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 function createFirestoreInstance(): Firestore {
   const databaseId = firebaseConfig.firestoreDatabaseId;
+  const settings = {
+    experimentalForceLongPolling: true,
+    ignoreUndefinedProperties: true,
+  };
   try {
     return databaseId
-      ? initializeFirestore(app, { experimentalForceLongPolling: true }, databaseId)
-      : initializeFirestore(app, { experimentalForceLongPolling: true });
+      ? initializeFirestore(app, settings, databaseId)
+      : initializeFirestore(app, settings);
   } catch {
     return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   }

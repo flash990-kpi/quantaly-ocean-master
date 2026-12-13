@@ -27,6 +27,7 @@ import {
   type Sm2Rating,
 } from '@/lib/flashcardsStore';
 import { useToast } from '@/context/ToastContext';
+import PlusUpgradeSheet from '@/components/features/plus/PlusUpgradeSheet';
 import type { UserProfile } from '@/types';
 
 interface FlashcardStudioPanelProps {
@@ -71,6 +72,7 @@ export default function FlashcardStudioPanel({
   const [pdfFileName, setPdfFileName] = useState<string | null>(null);
   const [pdfDataUrl, setPdfDataUrl] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [showExamPlusSheet, setShowExamPlusSheet] = useState(false);
 
   // Hydrate local decks after mount (SSR hydration safe)
   useEffect(() => {
@@ -624,10 +626,31 @@ export default function FlashcardStudioPanel({
               {activeDeck.aiNotice && (
                 <p className="text-[11px] text-[#6B6E77] leading-relaxed">{activeDeck.aiNotice}</p>
               )}
+
+              <div className="pt-3 border-t border-[#1E2026] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#8E8E93]">
+                  Vuoi allenarti su simulazioni complete di verifica o Maturità?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowExamPlusSheet(true)}
+                  className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold transition-colors"
+                >
+                  Sblocca con Quantaly Plus
+                </button>
+              </div>
             </>
           )}
         </section>
       </div>
+
+      <PlusUpgradeSheet
+        open={showExamPlusSheet}
+        trigger="exam_sim"
+        firstName={user.displayName.split(' ')[0]}
+        schoolName={user.schoolName}
+        onClose={() => setShowExamPlusSheet(false)}
+      />
     </div>
   );
 }

@@ -10,7 +10,10 @@ export const APP_LOGO_PATH = '/pwa-192.png';
 export const APP_VERSION = 'v3.1';
 export const DEFAULT_SCHOOL_NAME = 'ITT Informatico Marconi';
 export const PRIMARY_OWNER_EMAIL = 'quantalyarchitect@gmail.com';
-export const PUBLIC_PRIVACY_EMAIL = 'privacy@quantaly.it';
+export const PUBLIC_PRIVACY_EMAIL =
+  process.env.NEXT_PUBLIC_PRIVACY_EMAIL || 'privacy@quantaly.it';
+export const PUBLIC_DPO_EMAIL =
+  process.env.NEXT_PUBLIC_DPO_EMAIL || 'dpo@quantaly.it';
 
 export interface AuroraPresetDefinition {
   id: Exclude<AuroraPresetId, 'custom'>;
@@ -83,7 +86,7 @@ export const DEFAULT_NEURO_SETTINGS: NeuroSettings = {
 
 export const DEFAULT_LEGAL_POLICY: LegalPolicyDocument = {
   title: 'Informativa Privacy, IA, Accessibilità e Cookie Policy di Quantaly',
-  version: '3.1',
+  version: '3.1.0',
   effectiveDate: '2026-12-13',
   summary:
     'Documento unificato redatto in linguaggio chiaro e comprensibile anche ai minori (Art. 12(1) e Cons. 58 GDPR) in conformità al GDPR (Reg. UE 2016/679), Codice Privacy italiano (D.Lgs. 196/2003), Linee Guida Cookie Garante (Provv. 231/2021), EU AI Act (Reg. UE 2024/1689 e Omnibus Reg. UE 2026/1744), L. 132/2025, Linee Guida MIM 2025 e AgID 2026, Legge Stanca (L. 4/2004), L. 170/2010 (DSA), CAD e Regolamento ACN Cloud PA (Det. 21007/2024).',

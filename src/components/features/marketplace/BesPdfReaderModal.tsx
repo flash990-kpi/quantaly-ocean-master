@@ -25,6 +25,8 @@ import {
 } from '@/lib/flashcardsStore';
 import { syllabifyItalianWord } from '@/lib/italianSyllabifier';
 import { marketplaceService } from '@/services/marketplaceService';
+import PlusUpgradeSheet from '@/components/features/plus/PlusUpgradeSheet';
+import { FREE_PDF_PAGE_LIMIT } from '@/config/plans';
 import type {
   AccessibleFontFamily,
   ContrastMode,
@@ -266,6 +268,10 @@ export default function BesPdfReaderModal({
   );
   const [converting, setConverting] = useState(false);
   const [generatingFlashcards, setGeneratingFlashcards] = useState(false);
+  const [showPdfPlusBanner, setShowPdfPlusBanner] = useState(
+    Boolean(vaultRecord?.convertedPageCount && vaultRecord.convertedPageCount > FREE_PDF_PAGE_LIMIT)
+  );
+  const [showPdfPlusSheet, setShowPdfPlusSheet] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activeSpeechCharIndex, setActiveSpeechCharIndex] = useState<number | null>(null);
 
@@ -467,6 +473,9 @@ export default function BesPdfReaderModal({
 
       setExtractedText(data.extractedText);
       setReaderTab('converted-pdf');
+      if (data.pageCount > FREE_PDF_PAGE_LIMIT) {
+        setShowPdfPlusBanner(true);
+      }
 
       if (autoDownload && saved.convertedPdfDataUrl) {
         downloadDataUrl(saved.convertedPdfDataUrl, data.fileName);
@@ -1019,8 +1028,31 @@ export default function BesPdfReaderModal({
               />
             </div>
           )}
+          {showPdfPlusBanner && (
+            <div className="mt-4 p-4 rounded-2xl bg-[#141518] border border-[#FF6B2B]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <span className="text-[#CBD5E1]">
+                Questo documento supera le {FREE_PDF_PAGE_LIMIT} pagine: con Quantaly Plus converti
+                libri e dispense complete con Lettura Chiara nella tua Libreria Privata.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPdfPlusSheet(true)}
+                className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold shrink-0 transition-colors"
+              >
+                Scopri Quantaly Plus
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      <PlusUpgradeSheet
+        open={showPdfPlusSheet}
+        trigger="pdf_full_book"
+        firstName={user.displayName.split(' ')[0]}
+        schoolName={user.schoolName}
+        onClose={() => setShowPdfPlusSheet(false)}
+      />
     </div>
   );
 }

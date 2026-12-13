@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { GoogleAuthProvider } from 'firebase/auth';
 import {
   auth,
@@ -14,15 +16,26 @@ import {
 import { derivePermanentUserCode } from '@/lib/cryptoE2E';
 import { normalizeClientMiurCode, userService } from '@/services/userService';
 import { legalService } from '@/services/legalService';
-import Link from 'next/link';
 import { APP_LOGO_PATH, DEFAULT_NEURO_SETTINGS, DEFAULT_SCHOOL_NAME } from '@/config/defaults';
-import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import { OBSIDIAN_EASE, OBSIDIAN_FAST_TRANSITION } from '@/lib/motionConfig';
 import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import type { UserProfile, UserRole } from '@/types';
-import { Mail, Lock, User, School, AlertCircle, ArrowRight, ShieldCheck, Building2 } from 'lucide-react';
+import {
+  Mail,
+  Lock,
+  User,
+  School,
+  AlertCircle,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  Building2,
+} from 'lucide-react';
 
 interface WelcomeScreenProps {
   onLoginSuccess: (user: UserProfile) => void;
+  onBackToLanding?: () => void;
+  initialMode?: 'login' | 'register';
 }
 
 function buildBaseProfile(
@@ -66,8 +79,13 @@ function buildBaseProfile(
   };
 }
 
-export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+export default function WelcomeScreen({
+  onLoginSuccess,
+  onBackToLanding,
+  initialMode = 'login',
+}: WelcomeScreenProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -235,135 +253,88 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#000000] text-white grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Brand Editorial Panel */}
-      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden flex-col justify-between p-12 xl:p-16 border-r border-[#1E2026] bg-[#050506] ambient-copper">
-        <AuroraBackdrop variant="hero" />
-        <div className="relative z-10 flex items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3.5">
-            <img
-              src={APP_LOGO_PATH}
-              alt="Quantaly"
-              className="w-10 h-10 rounded-xl object-cover border border-[#222429]"
-            />
-            <div>
-              <span className="font-display text-lg font-bold tracking-tight text-white block leading-none">
-                Quantaly
-              </span>
-              <span className="text-xs text-[#9A9DA6] mt-1 block">
-                Piattaforma EdTech Adattiva
-              </span>
-            </div>
-          </div>
-          <PwaInstallButton />
-        </div>
-
-        <div className="relative z-10 max-w-xl space-y-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#FF6B2B]">
-            Ecosistema Google Workspace · Crittografia E2EE · Inclusione BES/DSA
-          </p>
-          <h1 className="font-display text-4xl xl:text-5xl font-bold leading-[1.08] tracking-tight text-white">
-            Un unico ambiente ad alto contrasto per didattica, Google Workspace e chat crittografata.
-          </h1>
-          <p className="text-base text-[#9A9DA6] leading-relaxed">
-            Gestisci Classroom, Calendar, Tasks, Google Meet e Drive da una console pulita. Comunica
-            con crittografia end-to-end tramite il tuo codice utente permanente e personalizza
-            l’interfaccia con gli strumenti compensativi digitali.
-          </p>
-
-          <div className="grid grid-cols-3 gap-6 pt-6 border-t border-[#1E2026]">
-            <div>
-              <p className="font-display text-lg font-bold text-white">Google Suite</p>
-              <p className="text-xs text-[#9A9DA6] mt-1 leading-relaxed">
-                Classroom, Calendar, Tasks, Drive e Google Meet API collegati via OAuth.
-              </p>
-            </div>
-            <div>
-              <p className="font-display text-lg font-bold text-white">Chat E2EE</p>
-              <p className="text-xs text-[#9A9DA6] mt-1 leading-relaxed">
-                Codice personale permanente e messaggi cifrati AES-256-GCM sul dispositivo.
-              </p>
-            </div>
-            <div>
-              <p className="font-display text-lg font-bold text-white">BES / DSA</p>
-              <p className="text-xs text-[#9A9DA6] mt-1 leading-relaxed">
-                Font dedicati, righello di lettura, filtri Irlen e spaziatura adattiva.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative z-10 flex items-center justify-between gap-4 text-xs text-[#6B6E77]">
-          <span>Quantaly EdTech v3.1 · Tutela Minori (Art. 8 GDPR) · Accessibilità L. 4/2004</span>
-          <div className="flex items-center gap-4 shrink-0">
-            <Link href="/docs" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium transition-colors whitespace-nowrap">
-              Hub Documentazione
-            </Link>
-            <Link href="/privacy" className="text-[#9A9DA6] hover:text-white transition-colors whitespace-nowrap">
-              Privacy & Cookie Policy
-            </Link>
+    <div className="min-h-screen bg-[#000000] text-[#F5F5F7] flex flex-col justify-between px-5 py-6 sm:px-8">
+      {/* Minimal Top Bar */}
+      <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          {onBackToLanding ? (
             <button
               type="button"
-              onClick={() => legalService.openCookieConsentBanner()}
-              className="text-[#9A9DA6] hover:text-white transition-colors whitespace-nowrap"
+              onClick={onBackToLanding}
+              className="min-h-[40px] px-3 py-1.5 rounded-full text-xs font-medium text-[#8E8E93] hover:text-[#F5F5F7] hover:bg-white/[0.06] flex items-center gap-1.5 transition-colors"
             >
-              Rivedi scelte cookie
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Torna alla home</span>
             </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Authentication Panel */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center items-center px-5 py-8 sm:px-12 bg-[#000000]">
-        <div className="w-full max-w-md space-y-6">
-          <div className="flex items-center justify-between gap-3 lg:hidden">
-            <div className="flex items-center gap-3 min-w-0">
+          ) : (
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 text-[#F5F5F7] hover:opacity-90 transition-opacity"
+            >
               <img
                 src={APP_LOGO_PATH}
                 alt="Quantaly"
-                className="w-10 h-10 rounded-xl object-cover border border-[#222429] flex-shrink-0"
+                className="w-8 h-8 rounded-lg object-cover border border-white/[0.08]"
               />
-              <div className="min-w-0">
-                <h1 className="font-display text-xl font-bold text-white leading-none truncate">
-                  Quantaly
-                </h1>
-                <p className="text-xs text-[#9A9DA6] mt-1 truncate">Piattaforma EdTech Adattiva</p>
-              </div>
-            </div>
-            <PwaInstallButton compact />
-          </div>
+              <span className="font-display text-base font-bold tracking-tight">Quantaly</span>
+            </Link>
+          )}
+        </div>
 
-          <div className="space-y-1.5">
-            <h2 className="font-display text-2xl font-bold text-white">
-              {authMode === 'login' ? 'Accedi al tuo spazio' : 'Crea un account scolastico'}
-            </h2>
-            <p className="text-sm text-[#9A9DA6]">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/trust"
+            className="text-xs font-medium text-[#8E8E93] hover:text-[#F5F5F7] transition-colors hidden sm:inline"
+          >
+            Trust Center
+          </Link>
+          <PwaInstallButton compact />
+        </div>
+      </header>
+
+      {/* Centered Obsidian Auth Surface */}
+      <main className="w-full max-w-md mx-auto my-8">
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={prefersReducedMotion ? { duration: 0 } : OBSIDIAN_FAST_TRANSITION}
+          className="bg-[#0D0E10] border border-white/[0.08] rounded-3xl p-6 sm:p-8 space-y-6 shadow-[0_32px_96px_rgba(0,0,0,0.7)]"
+        >
+          <div className="text-center space-y-2">
+            <div className="w-11 h-11 rounded-2xl overflow-hidden border border-white/[0.1] mx-auto mb-3">
+              <img src={APP_LOGO_PATH} alt="Quantaly" className="w-full h-full object-cover" />
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F7] tracking-tight text-balance">
+              {authMode === 'login' ? 'Accedi a Quantaly' : 'Crea il tuo spazio'}
+            </h1>
+            <p className="text-sm text-[#8E8E93]">
               {authMode === 'login'
-                ? 'Usa Google Workspace per sincronizzare Classroom, Calendar, Tasks e Google Meet in sicurezza.'
-                : 'Riceverai subito il tuo codice utente permanente per la Chat E2EE.'}
+                ? 'Sincronizza Google Workspace, Lettura Chiara e Messaggi Protetti.'
+                : 'Riceverai subito il tuo Codice Quantaly personale.'}
             </p>
           </div>
 
           {/* Mandatory Italian Minor Age Gate (Art. 8 GDPR & Art. 2-quinquies D.Lgs. 196/2003) */}
-          <div className="p-3.5 rounded-xl bg-[#0D0E10] border border-[#222429] space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-white">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#CBD5E1]">
               <ShieldCheck className="w-4 h-4 text-[#FF6B2B] flex-shrink-0" />
-              <span>Tutela minori · Verifica età (Art. 2-quinquies Codice Privacy)</span>
+              <span>Verifica età · Tutela minori (Art. 2-quinquies Codice Privacy)</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setAgeBracket('14_plus');
                   setErrorMsg(null);
                 }}
-                className={`px-3 py-2 rounded-lg border font-medium transition-colors text-center ${
+                className={`min-h-[56px] px-3 py-2.5 rounded-2xl border text-xs font-semibold transition-all text-center flex flex-col items-center justify-center ${
                   ageBracket === '14_plus'
-                    ? 'bg-[#1A120E] border-[#FF6B2B] text-white'
-                    : 'bg-[#050506] border-[#222429] text-[#9A9DA6] hover:text-white'
+                    ? 'bg-[#171210] border-[#FF6B2B] text-[#F5F5F7]'
+                    : 'bg-[#050506] border-white/[0.08] text-[#8E8E93] hover:text-[#F5F5F7] hover:border-white/[0.16]'
                 }`}
               >
-                Ho 14 anni o più
+                <span>Ho 14 anni o più</span>
               </button>
               <button
                 type="button"
@@ -371,38 +342,49 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   setAgeBracket('under_14');
                   setErrorMsg(null);
                 }}
-                className={`px-3 py-2 rounded-lg border font-medium transition-colors text-center ${
+                className={`min-h-[56px] px-3 py-2.5 rounded-2xl border text-xs font-semibold transition-all text-center flex flex-col items-center justify-center ${
                   ageBracket === 'under_14'
-                    ? 'bg-[#1A120E] border-[#FF6B2B] text-white'
-                    : 'bg-[#050506] border-[#222429] text-[#9A9DA6] hover:text-white'
+                    ? 'bg-[#171210] border-[#FF6B2B] text-[#F5F5F7]'
+                    : 'bg-[#050506] border-white/[0.08] text-[#8E8E93] hover:text-[#F5F5F7] hover:border-white/[0.16]'
                 }`}
               >
-                Ho meno di 14 anni
+                <span>Ho meno di 14 anni</span>
               </button>
             </div>
-            {ageBracket === 'under_14' && (
-              <label className="flex items-start gap-2.5 text-[11px] text-[#CBD5E1] leading-relaxed cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={parentalConsentDeclared}
-                  onChange={(e) => setParentalConsentDeclared(e.target.checked)}
-                  className="w-4 h-4 mt-0.5 accent-[#FF6B2B] flex-shrink-0"
-                />
-                <span>
-                  Confermo che un genitore o tutore legale ha letto l’
-                  <Link href="/privacy" className="text-[#FF6B2B] underline">
-                    informativa privacy
-                  </Link>{' '}
-                  e autorizzato il mio accesso a Quantaly (Art. 8 GDPR / Art. 2-quinquies D.Lgs. 196/2003).
-                </span>
-              </label>
-            )}
+
+            <AnimatePresence initial={false}>
+              {ageBracket === 'under_14' && (
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                  transition={{ duration: 0.25, ease: OBSIDIAN_EASE }}
+                  className="overflow-hidden"
+                >
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#050506] border border-[#FF6B2B]/30 text-xs text-[#CBD5E1] leading-relaxed cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={parentalConsentDeclared}
+                      onChange={(e) => setParentalConsentDeclared(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-[#FF6B2B] flex-shrink-0"
+                    />
+                    <span>
+                      Confermo che un genitore o tutore legale ha letto l’
+                      <Link href="/privacy" className="text-[#FF6B2B] underline underline-offset-2">
+                        informativa privacy
+                      </Link>{' '}
+                      e autorizzato il mio accesso a Quantaly (Art. 8 GDPR / Art. 2-quinquies D.Lgs. 196/2003).
+                    </span>
+                  </label>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {errorMsg && (
             <div
               role="alert"
-              className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5"
+              className="p-3.5 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-rose-200 text-xs flex items-start gap-2.5"
             >
               <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
               <span className="leading-relaxed">{errorMsg}</span>
@@ -415,7 +397,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             onClick={handleGoogleLogin}
             disabled={loading || (ageBracket === 'under_14' && !parentalConsentDeclared)}
             suppressHydrationWarning
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-50"
+            className="w-full min-h-[48px] py-3 px-4 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-45"
           >
             <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -439,13 +421,13 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           </button>
 
           <div className="relative flex items-center">
-            <div className="flex-grow border-t border-[#1E2026]" />
+            <div className="flex-grow border-t border-white/[0.08]" />
             <span className="px-3 text-xs text-[#6B6E77]">oppure con email</span>
-            <div className="flex-grow border-t border-[#1E2026]" />
+            <div className="flex-grow border-t border-white/[0.08]" />
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 border-b border-[#1E2026]">
+          <div className="grid grid-cols-2 border-b border-white/[0.08]">
             <button
               type="button"
               suppressHydrationWarning
@@ -455,7 +437,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
               }}
               className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 authMode === 'login'
-                  ? 'border-[#FF6B2B] text-white'
+                  ? 'border-[#FF6B2B] text-[#F5F5F7]'
                   : 'border-transparent text-[#6B6E77] hover:text-[#CBD5E1]'
               }`}
             >
@@ -470,7 +452,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
               }}
               className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 authMode === 'register'
-                  ? 'border-[#FF6B2B] text-white'
+                  ? 'border-[#FF6B2B] text-[#F5F5F7]'
                   : 'border-transparent text-[#6B6E77] hover:text-[#CBD5E1]'
               }`}
             >
@@ -492,7 +474,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Es. Marco Rossi"
                       suppressHydrationWarning
-                      className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                      className="w-full bg-[#050506] border border-white/[0.1] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                     />
                   </div>
                 </div>
@@ -508,7 +490,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                         value={schoolName}
                         onChange={(e) => setSchoolName(e.target.value)}
                         suppressHydrationWarning
-                        className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
+                        className="w-full bg-[#050506] border border-white/[0.1] rounded-xl pl-9 pr-3 py-2.5 text-sm text-[#F5F5F7] focus:outline-none focus:border-[#FF6B2B]"
                       />
                     </div>
                   </div>
@@ -519,7 +501,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                       value={role}
                       onChange={(e) => setRole(e.target.value as UserRole)}
                       suppressHydrationWarning
-                      className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
+                      className="w-full bg-[#050506] border border-white/[0.1] rounded-xl px-3 py-2.5 text-sm text-[#F5F5F7] focus:outline-none focus:border-[#FF6B2B]"
                     >
                       <option value="student">Studente</option>
                       <option value="teacher">Docente</option>
@@ -530,7 +512,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-[#CBD5E1]">
-                    Codice Meccanografico MIUR (opzionale · isolamento istituto)
+                    Codice Meccanografico MIUR (opzionale)
                   </label>
                   <div className="relative">
                     <Building2 className="w-4 h-4 text-[#6B6E77] absolute left-3.5 top-3" />
@@ -541,7 +523,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                       placeholder="Es. RMPS01000A (vuoto = BETA-SANDBOX)"
                       maxLength={16}
                       suppressHydrationWarning
-                      className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-mono text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                      className="w-full bg-[#050506] border border-white/[0.1] rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-mono text-[#F5F5F7] placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                     />
                   </div>
                 </div>
@@ -559,7 +541,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="studente@scuola.it"
                   suppressHydrationWarning
-                  className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                  className="w-full bg-[#050506] border border-white/[0.1] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
               </div>
             </div>
@@ -576,7 +558,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Almeno 6 caratteri"
                   suppressHydrationWarning
-                  className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                  className="w-full bg-[#050506] border border-white/[0.1] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
               </div>
             </div>
@@ -588,7 +570,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                 (authMode === 'register' && ageBracket === 'under_14' && !parentalConsentDeclared)
               }
               suppressHydrationWarning
-              className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="w-full min-h-[48px] py-3 px-4 rounded-full bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-45"
             >
               <span>
                 {loading
@@ -601,39 +583,46 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             </button>
           </form>
 
-          <div className="pt-3 border-t border-[#1E2026] space-y-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#6B6E77]">Vuoi esplorare senza account?</span>
-              <button
-                type="button"
-                suppressHydrationWarning
-                onClick={handleDemoAccess}
-                className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold transition-colors"
-              >
-                Apri modalità ospite
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B6E77]">
-              <span>Informativa chiara (Art. 12-13 GDPR)</span>
-              <div className="flex items-center gap-3 shrink-0">
-                <Link href="/docs" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium underline whitespace-nowrap">
-                  Hub Documentazione
-                </Link>
-                <Link href="/privacy" className="text-[#9A9DA6] hover:text-white underline whitespace-nowrap">
-                  Privacy & Cookie
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => legalService.openCookieConsentBanner()}
-                  className="text-[#9A9DA6] hover:text-white underline whitespace-nowrap"
-                >
-                  Scelte cookie
-                </button>
-              </div>
-            </div>
+          {/* Guest mode & single minimalist trust line */}
+          <div className="pt-4 border-t border-white/[0.08] space-y-3 text-center">
+            <button
+              type="button"
+              suppressHydrationWarning
+              onClick={handleDemoAccess}
+              className="text-xs font-semibold text-[#FF6B2B] hover:text-[#FF7E45] transition-colors"
+            >
+              Oppure esplora in modalità ospite senza account
+            </button>
+
+            <p className="text-[11px] text-[#8E8E93]">
+              Zero pubblicità · Messaggi cifrati · Isolamento per istituto ·{' '}
+              <Link href="/trust" className="text-[#CBD5E1] hover:text-white underline underline-offset-2">
+                Trust Center
+              </Link>
+            </p>
           </div>
+        </motion.div>
+      </main>
+
+      {/* Compliant Legal Footer */}
+      <footer className="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#6B6E77] pt-4 border-t border-white/[0.06]">
+        <span>Quantaly v3.1 · Tutela Minori (Art. 8 GDPR) · Accessibilità L. 4/2004</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link href="/docs" className="hover:text-[#F5F5F7] transition-colors">
+            Hub Documentazione
+          </Link>
+          <Link href="/privacy" className="hover:text-[#F5F5F7] transition-colors">
+            Privacy &amp; Cookie
+          </Link>
+          <button
+            type="button"
+            onClick={() => legalService.openCookieConsentBanner()}
+            className="hover:text-[#F5F5F7] transition-colors"
+          >
+            Rivedi scelte cookie
+          </button>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }

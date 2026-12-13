@@ -192,29 +192,29 @@ export async function GET(req: NextRequest) {
       9.0
     );
 
-    drawSectionHeading('4. Sicurezza Server-Authoritative & Isolamento Multi-Tenant MIUR (Art. 32 GDPR)');
+    drawSectionHeading('4. Sicurezza Server-Authoritative, Hardening HTTP & Isolamento MIUR (Art. 32 GDPR)');
     drawWrapped(
-      '- Zero Trust sul client: le transazioni $QNT, acquisti/pubblicazioni Marketplace (con deduplicazione SHA-256 e shard distribuiti) e classifica Quantaly Awards sono eseguite esclusivamente lato server tramite Firebase Admin SDK previa verifica crittografica del Firebase ID Token; le Firestore Security Rules v3.1 bloccano qualsiasi modifica client-side su qntTokens, role, uid, purchases, transactions, awards e awards_leaderboard.',
+      '- Controllo server-side: le transazioni Crediti QNT, acquisti/pubblicazioni Archivio di Classe (con deduplicazione SHA-256 e shard distribuiti) e classifica Quantaly Awards sono eseguite esclusivamente lato server tramite Firebase Admin SDK previa verifica crittografica del Firebase ID Token; Cloud Firestore Enterprise e protetto da Firestore Security Rules v3.1 (con catch-all deny) e Realtime Database sigillato (.read/.write: false).',
       9.0
     );
     drawWrapped(
-      '- Isolamento MIUR & Chat E2EE: rubrica utenti, aule Meet e chat scolastiche sono segmentate tramite campo miurCode (con isolamento nelle Rules). La Chat E2EE impiega ECDH P-256 effimero (Forward Secrecy) e AES-256-GCM con chiavi non-estraibili in IndexedDB e pairId canonico ordinato.',
+      '- Isolamento MIUR, Messaggi Protetti & Hardening HTTP: rubrica utenti, aule Meet e chat scolastiche sono segmentate tramite miurCode. I Messaggi Protetti impiegano ECDH P-256 effimero (Forward Secrecy) e AES-256-GCM con chiavi non-estraibili sul dispositivo. L’host applicativo (next.config.ts / vercel.json) applica HSTS (2 anni), X-Content-Type-Options: nosniff, COOP, Referrer-Policy e Permissions-Policy.',
       9.0
     );
 
-    drawSectionHeading('5. Cookie (Garante 231/2021), Accessibilita (L. 4/2004 / EAA) & Portabilita (CAD / ACN)');
+    drawSectionHeading('5. Cookie (Garante 231/2021), Accessibilita (L. 4/2004 / EAA), Trasparenza & Portabilita');
     drawWrapped(
-      '- Cookie Banner conforme Provv. 231/2021: opt-in puro (checkbox facoltative deselezionate di default), comando X in alto a destra con avviso mantenimento tecnici essenziali, parita grafica tra Solo essenziali e Accetta tutti, finestra di non reiterazione 6 mesi (180 gg) e controllo permanente Rivedi scelte cookie (Art. 7(3) GDPR).',
+      '- Cookie Banner conforme Provv. 231/2021: opt-in puro (checkbox facoltative deselezionate di default), comando X in alto a destra con avviso mantenimento tecnici essenziali, parita grafica tra Solo essenziali e Accetta tutti, finestra di non reiterazione 6 mesi (180 gg) e controllo permanente Rivedi scelte cookie (Art. 7(3) GDPR). Documentazione pubblica sempre accessibile su /trust e /privacy.',
       9.0
     );
     drawWrapped(
-      '- Accessibilita & Portabilita: skip-link da tastiera (WCAG 2.1 AA 2.4.1 / L. 4/2004 / D.Lgs. 82/2022) e pulsante 1-click "Esporta i miei dati (JSON)" in Profilo conforme ad Art. 20 GDPR, Art. 1 CAD e ACN All. 3 IP.PO-01.',
+      '- Accessibilita, Portabilita & Separazione B2G/B2C: skip-link da tastiera (WCAG 2.2 AA / L. 4/2004 / D.Lgs. 82/2022) e pulsante 1-click "Esporta i miei dati (JSON)" in Profilo (Art. 20 GDPR / CAD / ACN IP.PO-01). Quantaly School e gratuito (0 EUR) per gli istituti; eventuali piani famiglia Quantaly Plus (/genitori) operano in regime B2C separato con prezzi trasparenti IVA inclusa (Codice del Consumo / AGCM).',
       9.0
     );
 
     drawSectionHeading('6. Trasferimenti Extra-UE & Prerequisiti Infrastrutturali Esterni (ACN Det. 21007/2024)');
     drawWrapped(
-      'Sub-responsabili tecnici: Google/Firebase, Vercel, NVIDIA (DPF Art. 45 / SCC Art. 46 GDPR). Per l’esercizio istituzionale nella PA scolastica sono richiesti quali prerequisiti infrastrutturali esterni: (a) variabile FIREBASE_SERVICE_ACCOUNT_KEY configurata in ambiente server di produzione; (b) provisioning database Firestore in regione UE (es. europe-west8 Milano, ACN PR.DS-01); (c) qualifica Cloud ACN QC1/QC2 e certificazioni ISO 9001 + ISO/IEC 27001/27017/27018 del fornitore cloud (All. 4 ACN); (d) firma DPA Art. 28 con la scuola; (e) verifica Google CASA Tier 2/3 per scope OAuth Workspace restricted in produzione.',
+      'Sub-responsabili tecnici: Google/Firebase (Beta in europe-west2, target PA europe-west8 Milano), Vercel (regione EU cdg1), NVIDIA NIM (DPF Art. 45 / SCC Art. 46 GDPR con redazione PII a monte). Per l’esercizio istituzionale nella PA scolastica sono richiesti quali prerequisiti infrastrutturali esterni: (a) variabile FIREBASE_SERVICE_ACCOUNT_KEY configurata in produzione; (b) migrazione database Firestore in regione UE dedicata (europe-west8 Milano, ACN PR.DS-01); (c) qualifica Cloud ACN QC1/QC2 e certificazioni ISO 9001 + ISO/IEC 27001/27017/27018; (d) firma DPA Art. 28; (e) verifica Google CASA per scope OAuth restricted.',
       9.0
     );
 

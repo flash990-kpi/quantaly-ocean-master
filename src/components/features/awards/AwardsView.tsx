@@ -12,10 +12,12 @@ import {
   Clock,
   RotateCcw,
   Coins,
+  Share2,
 } from 'lucide-react';
 import { awardsService, type WallDropResult } from '@/services/awardsService';
 import { useToast } from '@/context/ToastContext';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import AwardsShareCardModal from '@/components/features/awards/AwardsShareCardModal';
 import type {
   AwardsLeaderboardEntry,
   AwardsRoom,
@@ -58,6 +60,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
 
   const [droppingWall, setDroppingWall] = useState(false);
   const [wallResult, setWallResult] = useState<WallDropResult | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   useEffect(() => {
     const unsub = awardsService.subscribeLeaderboard(user.isDemoUser, setLeaderboard);
@@ -262,14 +265,14 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
         <div>
           <h2 className="font-display text-2xl font-bold text-white">Quantaly Awards</h2>
           <p className="text-sm text-[#9A9DA6] mt-1">
-            Affronta 5 quesiti STEM cronometrati, attiva The Wall server-side e scala la classifica
-            ufficiale per guadagnare $QNT reali.
+            Affronta 5 quesiti STEM cronometrati, attiva The Wall certificato e scala la classifica
+            ufficiale per guadagnare Crediti QNT.
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[#9A9DA6]">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Anti-cheat attivo · Accredito diretto su registro $QNT</span>
+          <span>Verifica attiva · Accredito diretto sui tuoi Crediti QNT</span>
         </div>
       </div>
 
@@ -489,7 +492,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                     {answers.filter((a) => typeof a === 'number').length} su {questions.length}
                   </strong>{' '}
                   risposte sigillate. Le risposte vengono valutate esclusivamente sul server
-                  Quantaly (anti-cheat Zero-Trust) per sbloccare le sfere di The Wall.
+                  Quantaly (verifica certificata) per sbloccare le sfere di The Wall.
                 </p>
               </div>
 
@@ -581,15 +584,22 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FF6B2B] hover:bg-[#FF7E45] text-white text-sm font-semibold flex items-center gap-2 transition-colors"
+                >
+                  <Share2 className="w-4 h-4" /> Condividi risultato
+                </button>
+                <button
+                  type="button"
                   onClick={() => void startMatch()}
-                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
+                  className="min-h-[44px] px-4 py-2.5 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" /> Gioca un’altra partita
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhase('lobby')}
-                  className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
+                  className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
                 >
                   Torna alla lobby
                 </button>
@@ -651,6 +661,21 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
           </div>
         </aside>
       </div>
+
+      {wallResult && (
+        <AwardsShareCardModal
+          open={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          schoolName={user.schoolName}
+          subjectLabel={
+            questions[0]?.category ? `Sfida STEM · ${questions[0].category}` : 'Sfida STEM Classificata'
+          }
+          accuracy={wallResult.accuracy}
+          scoreTokens={wallResult.totalBonusTokens}
+          correctCount={wallResult.correctCount}
+          totalQuestions={wallResult.totalQuestions}
+        />
+      )}
     </div>
   );
 }

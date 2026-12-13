@@ -113,6 +113,14 @@ export function sanitizePublicLegalMarkdown(markdown: string): string {
     .replace(
       /gen-lang-client-0255772272/g,
       '[ID progetto infrastrutturale riservato]'
+    )
+    .replace(
+      /ai-studio-quantaly-6932ce6a-8b96-4b1b-99f9-fe2a8e62d264/g,
+      '[ID database Firestore riservato]'
+    )
+    .replace(
+      /project-6fb4d50b-98b8-4d18-b45/g,
+      '[ID progetto legacy riservato]'
     );
 }
 

@@ -360,7 +360,7 @@ export default function DashboardView({
             Ciao, {user.displayName.split(' ')[0]}
           </h2>
           <p className="text-sm text-[#9A9DA6] mt-1 break-words">
-            {user.schoolName} · Codice personale{' '}
+            {user.schoolName} · Codice Quantaly{' '}
             <span className="font-mono text-[#FF6B2B] font-semibold">{user.userCode}</span>
           </p>
         </div>
@@ -381,7 +381,7 @@ export default function DashboardView({
             className="min-h-[42px] px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-white flex items-center gap-2 transition-colors"
           >
             <Lock className="w-4 h-4 text-[#FF6B2B]" />
-            <span>Chat E2EE</span>
+            <span>Messaggi Protetti</span>
           </button>
 
           {workspaceConnected && (

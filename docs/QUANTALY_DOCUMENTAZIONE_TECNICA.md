@@ -1,7 +1,7 @@
-# QUANTALY v3.0 — Documentazione Tecnica, Architettura & Manuale di Ingegneria
+# QUANTALY v3.1 — Documentazione Tecnica, Architettura & Manuale di Ingegneria
 
-> **Specifica ingegneristica completa per sviluppatori, architetti software, security engineer e DevOps.**  
-> Ogni file, schema, collezione Firestore, regola di sicurezza, algoritmo crittografico, endpoint REST, scope OAuth e strategia Service Worker documentato di seguito riflette **esattamente** l'implementazione verificata nel repository.
+> **Specifica ingegneristica completa (Build v3.1 Obsidian Precision · Vercel Production-Ready) per sviluppatori, architetti software, security engineer e DevOps.**  
+> Ogni file, schema, collezione Firestore Enterprise, regola di sicurezza, algoritmo crittografico, endpoint REST, scope OAuth, pagina B2B2C e header HTTP documentato di seguito riflette **esattamente** l'implementazione verificata nel repository.
 
 ---
 
@@ -49,12 +49,15 @@ Fonte: `/package.json`
 
 Fonte: `/next.config.ts`, `/vercel.json`, `/apphosting.yaml`
 
-- **`output: 'standalone'`**: abilita deployment ottimizzato su container (Cloud Run / Docker) oltre a Vercel e Firebase App Hosting.
-- **HTTP Security Headers globali (`headers()` in `next.config.ts`)**:
-  - `Cross-Origin-Opener-Policy: same-origin-allow-popups` — necessario per consentire il completamento sicuro dei popup OAuth 2.0 di Firebase Auth / Google Workspace senza bloccare `window.closed` / `postMessage`.
-  - `X-Content-Type-Options: nosniff` — previene MIME-sniffing su tutti gli asset e risposte API.
+- **Build compatibile Vercel & Container**: `output: 'standalone'` è abilitato automaticamente fuori da Vercel (`process.env.VERCEL ? undefined : 'standalone'`) per supportare nativamente sia **Vercel Serverless/Edge (`regions: ["cdg1"]`, `maxDuration: 30` su AI/PDF/DPIA/Bootstrap)** sia Cloud Run / Docker.
+- **HTTP Security Headers globali (`headers()` in `next.config.ts` e `vercel.json`)**:
+  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+  - `Cross-Origin-Opener-Policy: same-origin-allow-popups` — necessario per i popup OAuth 2.0 di Firebase Auth / Google Workspace.
+  - `X-Content-Type-Options: nosniff` — previene MIME-sniffing su asset e risposte API.
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(self), geolocation=()`
 - **Porta dev**: `3000` (vincolo ambiente preview / iframe).
-- **Configurazione Firebase**: caricata staticamente da `/firebase-applet-config.json` (progetto `gen-lang-client-0255772272`, database Firestore dedicato se configurato via `firestoreDatabaseId`).
+- **Configurazione Firebase**: caricata staticamente da `/firebase-applet-config.json` (progetto `gen-lang-client-0255772272`, database Cloud Firestore Enterprise dedicato `ai-studio-quantaly-6932ce6a-8b96-4b1b-99f9-fe2a8e62d264`, Realtime Database sigillato via `database.rules.json`).
 
 ---
 
@@ -541,4 +544,34 @@ La release **v3.1** estende l'Hub Studio AI (`src/components/features/workspace/
 - **Superamento del Cold-Start**: 60 pacchetti didattici originali, royalty-free e privi di violazioni di copyright (L. 633/1941) redatti da *Redazione Didattica Quantaly* (`authorUid: 'quantaly-editorial-seed'`) su 7 discipline chiave delle scuole superiori italiane: **Matematica (12)**, **Fisica (10)**, **Informatica (10)**, **Storia (10)**, **Inglese (8)**, **Chimica (5)** e **Letteratura (5)**.
 - **Zero Paywall Predatorio & Sblocco Server-Authoritative**: include pacchetti gratuiti (`0 $QNT`) per ogni materia e risorse accessibili (`35–65 $QNT`, immediatamente sbloccabili col bonus meritocratico iniziale). `POST /api/marketplace/buy` risolve atomicamente in transazione Firestore anche gli ID `seed-*` tramite `getSeedMarketplaceItemById()`, mentre `marketplaceService.ts` (cache `quantaly_marketplace_catalog_v4`) mantiene il catalogo leggero e idrata il testo strutturato in `IndexedDB` (`quantaly_local_vault_v3`) allo sblocco per il Lettore BES/DSA, il Reflow PDF A4 e la generazione Flashcard AI.
 
+---
 
+## 18. Release v3.1 Obsidian Precision — Database Enterprise, Funnel B2B2C & Guida Produzione Vercel
+
+### 18.1 Infrastruttura Firebase Consolidata (`gen-lang-client-0255772272`)
+- **Cloud Firestore Enterprise**: database dedicato `ai-studio-quantaly-6932ce6a-8b96-4b1b-99f9-fe2a8e62d264` (`europe-west2` in fase Beta; target `europe-west8` Milano per convenzioni PA), configurato con `ignoreUndefinedProperties: true` in `src/lib/firebase.ts` e `src/lib/firebaseAdmin.ts`.
+- **11 Indici Compositi Enterprise (`firestore.indexes.json`)**: `fieldOverrides: []` per piena compatibilità Enterprise Edition, con indici su `users`, `chat_messages`, `meet_rooms`, `marketplace_items`, `global_quizzes`, `awards_leaderboard`, `user_invites`, `encrypted_conversations` e `notifications`.
+- **Realtime Database Sigillato (`database.rules.json`)**: `.read: false, .write: false` sul RTDB di progetto, centralizzando tutta la persistenza su Cloud Firestore + `firestore.rules` v3.1 (con regola finale catch-all `allow read, write: if false`).
+- **Bootstrap Idempotente Server-Side (`POST /api/admin/bootstrap-firestore` + `src/lib/firestoreBootstrap.ts`)**: inizializza automaticamente `legal_documents/privacy_cookie_policy`, `system_meta/schema_v3_1` e il catalogo seed alla prima sessione autenticata.
+
+### 18.2 Design System Obsidian Precision, Onboarding & Pagine Pubbliche B2B2C
+- **Motion & Design Tokens (`src/lib/motionConfig.ts`, `src/app/globals.css`)**: primitiva `OBSIDIAN_SPRING`, curva `OBSIDIAN_EASE`, canvas `#000000` / `#0D0E10`, accento `#FF6B2B`, rispetto integrale di `useReducedMotion()` e di tutte le modalità di Comfort Visivo (High Contrast, Sepia, Soft Cream, Monochrome).
+- **Dizionario UI Umano (`src/config/navigation.ts`, `src/config/plans.ts`)**: *Lettura Chiara*, *Quantaly Tutor*, *Libreria Privata*, *Messaggi Protetti*, *Archivio di Classe*, *Codice Quantaly*, *Crediti QNT*, *Comfort Visivo* (mantenendo invariati gli identificativi interni di Firestore e API).
+- **Onboarding & Viral Loop**: `FirstMagicMoment.tsx` (demo interattiva Lettura Chiara con sillabazione italiana e Web Speech API al primo login), pass metallico **Codice Quantaly** in `ProfileSettings.tsx`, footer discreto `Impaginato con Lettura Chiara · Quantaly` nei PDF (`besPdfConverter.ts`) e **Awards Share Card** 9:16 / 1:1 senza PII (`AwardsShareCardModal.tsx`).
+- **Route Pubbliche B2B2C & Trasparenza**:
+  - `/` (`ObsidianLandingPage.tsx` ↔ `WelcomeScreen.tsx` ↔ `AppShell.tsx`): landing pubblica con preview Lettura Chiara e idratazione automatica utenti già autenticati.
+  - `/scuole` (`src/app/scuole/page.tsx`): adozione istituzionale 0 €, Kit Dirigente & DPO (`/api/compliance/dpia`) e modulo validato Scuola Pilota.
+  - `/genitori` (`src/app/genitori/page.tsx`): pagina personalizzabile (`?name=&trigger=&school=`) con slider Before/After Lettura Chiara, confronto AI Generica vs Quantaly Tutor, ancoraggio razionale prezzi IVA inclusa (`96 €/anno`, `9,90 €/mese`, `149 €/anno` Famiglia fino a 3 figli) e prenotazione Beta senza carta.
+  - `/trust` (`src/app/trust/page.tsx`): Trust Center pubblico in italiano chiaro, 4 pilastri tecnici, quadro normativo 14 fonti, stato trasparenza v3.1 e schema DPA Art. 28 espandibile.
+  - `PlusUpgradeSheet.tsx`: foglio *Ask-a-Parent* (WhatsApp + copia link `/genitori`) collegato ai 3 trigger (`tutor_limit`, `pdf_full_book`, `exam_sim`).
+
+### 18.3 Checklist Produzione Vercel
+1. **Variabili d'Ambiente su Vercel (Project Settings → Environment Variables)**:
+   - `FIREBASE_SERVICE_ACCOUNT_KEY` (JSON Service Account di `gen-lang-client-0255772272`, su una riga)
+   - `FIREBASE_DATABASE_ID` = `ai-studio-quantaly-6932ce6a-8b96-4b1b-99f9-fe2a8e62d264`
+   - `AWARDS_MATCH_SECRET` (chiave random >= 32 caratteri)
+   - `LEGAL_ADMIN_PASSWORD` (password editor Privacy/Cookie)
+   - `NVIDIA_API_KEY` (opzionale per inferenza NIM cloud; fallback deterministico attivo in assenza)
+   - `NEXT_PUBLIC_PRIVACY_EMAIL` (`privacy@quantaly.it`) e `NEXT_PUBLIC_DPO_EMAIL` (`dpo@quantaly.it`)
+2. **Firebase Authentication → Authorized Domains**: aggiungere il dominio `*.vercel.app` e il dominio personalizzato (es. `quantaly.it`, `www.quantaly.it`).
+3. **Verifica Build Locale / CI**: `npm run build && npm run lint` (0 errori, 0 warning).

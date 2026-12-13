@@ -16,6 +16,12 @@ import {
 } from 'lucide-react';
 import { getFirebaseAuthHeaders } from '@/lib/firebase';
 import { useToast } from '@/context/ToastContext';
+import PlusUpgradeSheet from '@/components/features/plus/PlusUpgradeSheet';
+import {
+  FREE_TUTOR_DAILY_LIMIT,
+  getTutorDailyUsage,
+  incrementTutorDailyUsage,
+} from '@/config/plans';
 import type { UserProfile } from '@/types';
 
 interface VisionSocraticPanelProps {
@@ -117,6 +123,12 @@ export default function VisionSocraticPanel({
   const [submitting, setSubmitting] = useState(false);
   const [showVerifiedMathResult, setShowVerifiedMathResult] = useState(false);
   const [result, setResult] = useState<VisionResponseData | null>(null);
+  const [tutorUsageCount, setTutorUsageCount] = useState(0);
+  const [showPlusSheet, setShowPlusSheet] = useState(false);
+
+  React.useEffect(() => {
+    setTutorUsageCount(getTutorDailyUsage(user.uid));
+  }, [user.uid]);
 
   const handleSelectImage = async (file: File | undefined) => {
     if (!file) return;
@@ -180,6 +192,11 @@ export default function VisionSocraticPanel({
       return;
     }
 
+    if (!user.isDemoUser && tutorUsageCount >= FREE_TUTOR_DAILY_LIMIT) {
+      setShowPlusSheet(true);
+      return;
+    }
+
     setSubmitting(true);
     setShowVerifiedMathResult(false);
     try {
@@ -207,6 +224,8 @@ export default function VisionSocraticPanel({
       }
 
       setResult(data as VisionResponseData);
+      const nextCount = incrementTutorDailyUsage(user.uid);
+      setTutorUsageCount(nextCount);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Errore di connessione al Tutor Socratico.';
       toast({ title: 'Errore Tutor AI', description: msg, variant: 'error' });
@@ -223,15 +242,24 @@ export default function VisionSocraticPanel({
         className="lg:col-span-5 bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 space-y-4"
       >
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Camera className="w-4 h-4 text-[#FF6B2B]" />
-            <h3 className="font-display text-base font-bold text-white">
-              Foto Esercizio → Tutor Socratico
-            </h3>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-[#FF6B2B]" />
+              <h3 className="font-display text-base font-bold text-white">
+                Foto Esercizio → Quantaly Tutor
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPlusSheet(true)}
+              className="text-[11px] font-medium text-[#8E8E93] hover:text-[#FF6B2B] tabular-nums transition-colors"
+            >
+              {Math.min(tutorUsageCount, FREE_TUTOR_DAILY_LIMIT)}/{FREE_TUTOR_DAILY_LIMIT} oggi · Plus
+            </button>
           </div>
           <p className="text-xs text-[#9A9DA6] leading-relaxed">
             Fotografa un esercizio di Fisica, Matematica o Chimica oppure scrivi la formula:
-            Quantaly ti guida passo-passo al ragionamento senza copiare la soluzione.
+            Quantaly Tutor ti guida passo-passo al ragionamento senza copiare la soluzione.
           </p>
         </div>
 
@@ -530,6 +558,14 @@ export default function VisionSocraticPanel({
           </div>
         )}
       </section>
+
+      <PlusUpgradeSheet
+        open={showPlusSheet}
+        trigger="tutor_limit"
+        firstName={user.displayName.split(' ')[0]}
+        schoolName={user.schoolName}
+        onClose={() => setShowPlusSheet(false)}
+      />
     </div>
   );
 }

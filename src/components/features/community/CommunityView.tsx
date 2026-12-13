@@ -194,8 +194,8 @@ export default function CommunityView({
         <div>
           <h2 className="font-display text-2xl font-bold text-white">Rubrica Scuola</h2>
           <p className="text-sm text-[#9A9DA6] mt-1">
-            Esplora studenti e docenti della rete, copia il loro codice per la Chat E2EE oppure
-            avvia una chat scolastica moderata.
+            Esplora studenti e docenti del tuo istituto, copia il loro Codice Quantaly per i
+            Messaggi Protetti oppure avvia una chat scolastica moderata.
           </p>
         </div>
 
@@ -335,7 +335,7 @@ export default function CommunityView({
               </p>
               <p className="text-xs text-[#9A9DA6] max-w-sm">
                 Scegli uno studente o un docente a sinistra per aprire la chat scolastica moderata
-                oppure usa la sezione Chat E2EE per conversazioni cifrate end-to-end.
+                oppure usa Messaggi Protetti per conversazioni cifrate sul dispositivo.
               </p>
             </div>
           ) : (

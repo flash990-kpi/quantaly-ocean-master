@@ -55,7 +55,7 @@ const TRACK_DESCRIPTORS: TrackDescriptor[] = [
     title: 'Area Tecnica & Sviluppatori',
     audienceLine: 'Tecnici · Programmatori · Architetti · DevOps',
     summary:
-      'Architettura Next.js 15, Firestore Security Rules v3.1, crittografia Zero-Trust E2EE, API server-authoritative, Vault IndexedDB e motore BES/DSA.',
+      'Architettura Next.js 15 & Obsidian Precision, Cloud Firestore Enterprise + Rules v3.1, Messaggi Protetti cifrati, API server-authoritative, Lettura Chiara PDF e guida deploy Vercel.',
     icon: Code2,
   },
   {
@@ -64,7 +64,7 @@ const TRACK_DESCRIPTORS: TrackDescriptor[] = [
     title: 'Area Consumer, Famiglie & Scuole',
     audienceLine: 'Famiglie · Studenti · Docenti · Dirigenti Scolastici',
     summary:
-      'Guida chiara e accessibile alle funzionalità didattiche, inclusione BES/DSA, Tutor AI socratico, sicurezza minori e adozione nel PTOF.',
+      'Guida chiara a Lettura Chiara, Quantaly Tutor, Messaggi Protetti, Archivio di Classe, Quantaly Awards e modello sostenibile Quantaly School (0 €) & Quantaly Plus.',
     icon: BookOpen,
   },
   {
@@ -73,7 +73,7 @@ const TRACK_DESCRIPTORS: TrackDescriptor[] = [
     title: 'Area Legale, DPO & Compliance',
     audienceLine: 'Avvocati · DPO · Dirigenti PA · Auditor ACN',
     summary:
-      'Fascicolo Legale-Tecnico Master v3.1 (11 sezioni + 3 allegati): Data Mapping, GDPR, Age Gate, EU AI Act, 14 fonti normative, bozza DPA B2G e DPIA.',
+      'Fascicolo Legale-Tecnico Master v3.1 (11 sezioni + 3 allegati): Data Mapping, GDPR, Age Gate, EU AI Act, HTTP Hardening, Trust Center /trust, trasparenza AGCM e bozza DPA B2G.',
     icon: Scale,
   },
 ];

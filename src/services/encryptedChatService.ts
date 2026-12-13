@@ -173,12 +173,40 @@ export const encryptedChatService = {
     writeLocal(cacheKey, updated);
 
     if (!user.isDemoUser) {
-      void withFirestoreTimeout(
-        setDoc(doc(db, `users/${user.uid}/e2ee_contacts`, found.uid), found, { merge: true }),
-        2500
-      ).catch((err) => {
-        logFirestoreError(err, OperationType.WRITE, `users/${user.uid}/e2ee_contacts/${found!.uid}`);
-      });
+      const firestoreContactPayload: Record<string, string> = {
+        uid: found.uid,
+        userCode: found.userCode,
+        displayName: found.displayName,
+        schoolName: found.schoolName,
+        role: found.role,
+        photoURL: found.photoURL || '',
+        addedAt: found.addedAt,
+      };
+      if (found.publicKeyJwk) {
+        firestoreContactPayload.publicKeyJwk = found.publicKeyJwk;
+      }
+      try {
+        void withFirestoreTimeout(
+          setDoc(
+            doc(db, `users/${user.uid}/e2ee_contacts`, found.uid),
+            firestoreContactPayload,
+            { merge: true }
+          ),
+          2500
+        ).catch((err) => {
+          logFirestoreError(
+            err,
+            OperationType.WRITE,
+            `users/${user.uid}/e2ee_contacts/${found!.uid}`
+          );
+        });
+      } catch (err) {
+        logFirestoreError(
+          err,
+          OperationType.WRITE,
+          `users/${user.uid}/e2ee_contacts/${found.uid}`
+        );
+      }
     }
 
     return found;

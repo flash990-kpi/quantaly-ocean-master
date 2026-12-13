@@ -1,6 +1,6 @@
-# QUANTALY v3.0 — Presentazione Completa per Scuole, Studenti, Docenti e Famiglie
+# QUANTALY v3.1 — Presentazione Completa per Scuole, Studenti, Docenti e Famiglie
 
-> **Un solo ecosistema scolastico digitale, 100% integrato con Google Workspace, accessibile nativamente per studenti BES/DSA, protetto da crittografia end-to-end e installabile su qualsiasi smartphone come app nativa.**
+> **Studia la metà del tempo. Capisci il doppio. Un unico ambiente scolastico italiano con Lettura Chiara, Quantaly Tutor, Messaggi Protetti e Google Workspace — gratuito per sempre per le scuole.**
 
 ---
 
@@ -8,44 +8,30 @@
 
 1. [Visione e Identità di Quantaly](#1-visione-e-identità-di-quantaly)
 2. [A Chi Si Rivolge Quantaly](#2-a-chi-si-rivolge-quantaly)
-3. [Design, Estetica e Comfort Visivo](#3-design-estetica-e-comfort-visivo)
-4. [Accesso Sicuro, Identità Permanente e Profilo](#4-accesso-sicuro-identità-permanente-e-profilo)
-5. [Panoramica Completa delle 13 Sezioni dell'App](#5-panoramica-completa-delle-13-sezioni-dellapp)
-   - [5.1 Dashboard Centrale](#51-dashboard-centrale)
-   - [5.2 Hub Studio & Google Workspace](#52-hub-studio--google-workspace)
-   - [5.3 Aula Virtuale (100% Google Meet)](#53-aula-virtuale-100-google-meet)
-   - [5.4 Agenda & Scadenze (Google Calendar)](#54-agenda--scadenze-google-calendar)
-   - [5.5 Verifiche e Moduli (Google Forms)](#55-verifiche-e-moduli-google-forms)
-   - [5.6 Chat Crittografata End-to-End (E2EE) con Codice Permanente](#56-chat-crittografata-end-to-end-e2ee-con-codice-permanente)
-   - [5.7 Community Scolastica & Rubrica](#57-community-scolastica--rubrica)
-   - [5.8 Motore di Accessibilità BES/DSA & Aurora Boreale](#58-motore-di-accessibilità-besdsa--aurora-boreale)
-   - [5.9 Marketplace Appunti & Economia `$QNT`](#59-marketplace-appunti--economia-qnt)
-   - [5.10 Quiz Globali della Community](#510-quiz-globali-della-community)
-   - [5.11 Quantaly Awards & The Wall](#511-quantaly-awards--the-wall)
-   - [5.12 Profilo Personale, Cache e Dispositivo](#512-profilo-personale-cache-e-dispositivo)
-   - [5.13 Privacy Policy, Cookie e Governance Legale Globale](#513-privacy-policy-cookie-e-governance-legale-globale)
+3. [Design Obsidian Precision e Comfort Visivo](#3-design-estetica-e-comfort-visivo)
+4. [Accesso Sicuro, Codice Quantaly e Profilo](#4-accesso-sicuro-identità-permanente-e-profilo)
+5. [Panoramica Completa delle Sezioni dell'App](#5-panoramica-completa-delle-13-sezioni-dellapp)
 6. [Esperienza Mobile & PWA Avanzata (Smartphone iOS e Android)](#6-esperienza-mobile--pwa-avanzata-smartphone-ios-e-android)
-7. [Sicurezza, Privacy e Rispetto del GDPR](#7-sicurezza-privacy-e-rispetto-del-gdpr)
+7. [Sicurezza, Privacy e Trust Center (`/trust`)](#7-sicurezza-privacy-e-rispetto-del-gdpr)
 8. [Percorsi d'Uso Tipici (Giornata Tipo)](#8-percorsi-duso-tipici-giornata-tipo)
 9. [Domande Frequenti (FAQ)](#9-domande-frequenti-faq)
+10. [Modello Sostenibile B2B2C: Quantaly School (0 €) & Quantaly Plus (Famiglie)](#10-modello-sostenibile-b2b2c-quantaly-school-0--quantaly-plus-famiglie)
 
 ---
 
 ## 1. Visione e Identità di Quantaly
 
-La vita scolastica moderna è spesso frammentata in decine di strumenti scollegati: un'app per le videochiamate, una per gli appunti, un'altra per il calendario, chat informali poco sicure, piattaforme di verifica separate e strumenti di accessibilità esterni difficili da configurare per gli studenti con **BES (Bisogni Educativi Speciali)** o **DSA (Disturbi Specifici dell'Apprendimento)**.
+La vita scolastica moderna è spesso frammentata in decine di strumenti scollegati: un'app per le videochiamate, una per gli appunti, un'altra per il calendario, chat informali poco sicure, piattaforme di verifica separate e strumenti di accessibilità esterni difficili da configurare per gli studenti che desiderano maggior **Comfort Visivo** o strumenti compensativi (Legge 170/2010).
 
-**Quantaly (versione 3.0)** nasce per risolvere questa frammentazione unendo in un'unica piattaforma elegante, veloce e inclusiva:
+**Quantaly (versione 3.1 — Obsidian Precision)** unisce in una piattaforma essenziale, veloce e priva di pubblicità:
 
-- **Integrazione diretta e nativa con l'intero ecosistema Google Workspace** (Classroom, Drive, Docs, Calendar, Tasks, Meet, Forms, Gmail, Contacts, Slides e Chat) — **senza provider esterni di terze parti** come Jitsi o servizi video alternativi.
-- **Motore di Accessibilità Adattiva BES/DSA & Neuro-Semantic Reflow**: sillabazione algoritmica italiana bicolore, lettura Karaoke sincronizzata parola per parola (TTS), lettere speculari `b/d/p/q`, Bionic Reading e **riconversione definitiva istantanea dei PDF sbloccati nel Vault offline (IndexedDB)** secondo il proprio profilo BES/DSA.
-- **Atmosfera visiva rilassante con animazioni Aurora Boreale personalizzabili**, progettata per ridurre lo stress visivo e rendere lo studio piacevole, sempre disattivabile con un tocco.
-- **Messaggistica privata Zero-Trust E2EE v3**, con chiavi hardware/browser non estraibili, segretezza effimera per messaggio e **Codice Utente Permanente ad alta sicurezza** (`QNT-XXXX-XXXX`).
-- **Tutor AI Socratico da Testo o Foto Esercizio + Verificatore Matematico Deterministico**: fotografa un esercizio dal quaderno o dalla lavagna (con rimozione automatica dei metadati EXIF/GPS sul dispositivo e zero salvataggio immagini) per ricevere passi guidati senza scorciatoie e calcoli verificati deterministicamente.
-- **PDF / Appunti → Flashcard AI con Spaced Repetition (SM-2)**: trasforma istantaneamente qualsiasi PDF, documento Google Drive o appunto sbloccato nel Marketplace in mazzi di flashcard interattive compatibili con sintesi vocale e tipografia BES/DSA, salvati localmente solo per il tuo studio personale.
-- **Marketplace Popolato con 60 Pacchetti Superiori Pronti & Zero Paywall Predatorio (`$QNT`)**: nessun abbonamento mensile da 10–16 €; parti subito con 60 pacchetti pronti (Matematica, Fisica, Informatica, Storia, Inglese, Chimica, Letteratura), risorse gratuite e un'economia meritocratica dove guadagni crediti `$QNT` studiando, completando quiz e condividendo appunti.
-- **Tecnologia PWA (Progressive Web App) di fascia alta** installabile su iPhone, iPad, Android, Windows e macOS, con aggiornamento discreto che non interrompe mai il lavoro in corso.
-- **Conformità MIUR & DPIA GDPR 1-Click**, con Codice Meccanografico scolastico, pagina Privacy & Cookie pubblica e generazione automatica del PDF **DPIA Art. 35 & Registro Trattamenti Art. 30** per il Dirigente Scolastico e il DPO.
+- **Integrazione nativa con Google Workspace** (Classroom, Drive, Docs, Calendar, Tasks, Meet, Forms, Gmail e Contacts) senza piattaforme video esterne non autorizzate.
+- **Lettura Chiara & Comfort Visivo**: sillabazione italiana bicolore, lettura ad alta voce sincronizzata parola per parola, evidenziazione lettere speculari `b/d/p/q`, filtri colore riposanti e conversione PDF nella **Libreria Privata** offline del dispositivo.
+- **Quantaly Tutor da Testo o Foto Esercizio + Verifica Matematica Deterministica**: scatta una foto al quaderno (con rimozione automatica dei dati GPS prima dell'invio e zero salvataggio immagini) per ricevere passi guidati senza scorciatoie e calcoli verificati simbolicamente.
+- **Flashcard intelligenti con Ripasso Programmato (SM-2)**: trasforma PDF, dispense e appunti in mazzi interattivi salvati localmente solo per lo studio personale.
+- **Messaggi Protetti con Codice Quantaly (`QNT-XXXX-XXXX`)**: chat scolastica cifrata end-to-end sul dispositivo, senza scambiare il numero di telefono.
+- **Archivio di Classe con 60 Pacchetti Superiori Pronti & Crediti QNT**: appunti verificati, risorse gratuite per ogni materia e sfide STEM **Quantaly Awards** con card risultato condivisibile (9:16 e 1:1) priva di dati personali.
+- **Trasparenza Totale per Scuole e Famiglie**: pagine dedicate `/scuole`, `/genitori`, `/trust` e generazione 1-clic del PDF **DPIA & Registro GDPR** per Dirigenti e DPO.
 
 ---
 
@@ -307,3 +293,22 @@ No. Vengono salvati nel tuo profilo cloud e applicati automaticamente ogni volta
 
 **Chi può modificare la Privacy Policy e la Cookie Policy?**
 Solo il titolare/amministratore della piattaforma dotato della password di sicurezza dedicata. Ogni modifica pubblicata diventa immediatamente visibile a tutti gli utenti.
+
+---
+
+## 10. Modello Sostenibile B2B2C: Quantaly School (0 €) & Quantaly Plus (Famiglie)
+
+Quantaly separa in modo netto e trasparente l'adozione scolastica dall'eventuale estensione domestica per le famiglie:
+
+| Piano | Destinatari | Prezzo (IVA inclusa) | Cosa include |
+|---|---|---|---|
+| **Quantaly School** | Scuole, Dirigenti, Docenti, Studenti | **0 € per sempre** | Messaggi Protetti con Codice Quantaly, Aule Google Meet, Rubrica isolata per Codice MIUR, Archivio di Classe, Comfort Visivo + Lettura Chiara (PDF fino a 5 pagine), Quantaly Awards, 3 sessioni/giorno di Quantaly Tutor, 1 simulazione di prova/materia. |
+| **Quantaly Plus Annuale** *(Consigliato)* | Famiglie (1 studente) | **96 €/anno** *(8,00 €/mese · risparmi 22,80 €)* | Quantaly Tutor illimitato 24/7 con verifica matematica simbolica, Lettura Chiara illimitata su interi libri PDF nella Libreria Privata, simulazioni complete illimitate e riepilogo settimanale facoltativo sul metodo di studio (senza accesso alle chat private). |
+| **Quantaly Plus Mensile** | Famiglie (flessibile) | **9,90 €/mese** | Tutte le funzioni Quantaly Plus senza vincoli annuali, disattivabile in 1 clic. |
+| **Quantaly Plus Famiglia** | Famiglie (fino a 3 figli) | **149 €/anno** *(4,14 €/mese a profilo · risparmi 48%)* | Fino a 3 profili studente indipendenti con Libreria Privata e Quantaly Tutor illimitato per ciascuno. |
+
+- **Pagine Pubbliche Dedicate**:
+  - **Per le Scuole (`/scuole`)**: presentazione per Dirigenti e Animatori Digitali, Kit DPIA PDF 1-clic e richiesta attivazione Scuola Pilota.
+  - **Per le Famiglie (`/genitori`)**: esperienza interattiva con confronto Prima/Dopo di Lettura Chiara, confronto AI Generica vs Quantaly Tutor, calcolatore piani e FAQ genitori.
+  - **Trust Center (`/trust`)**: spiegazione chiara delle garanzie di sicurezza, quadro normativo europeo/italiano e schema DPA Art. 28.
+

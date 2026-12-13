@@ -67,8 +67,8 @@ export default function ProfileSettings({
       await navigator.clipboard.writeText(user.userCode);
       setCopiedCode(true);
       toast({
-        title: 'Codice utente copiato',
-        description: `Condividi ${user.userCode} per farti aggiungere nella Chat E2EE.`,
+        title: 'Codice Quantaly copiato',
+        description: `Condividi ${user.userCode} per chattare in Messaggi Protetti senza dare il numero di telefono.`,
         variant: 'success',
       });
       setTimeout(() => setCopiedCode(false), 2000);
@@ -79,8 +79,8 @@ export default function ProfileSettings({
 
   const handleShareCode = async () => {
     const shared = await shareNative({
-      title: 'Codice Quantaly Chat E2EE',
-      text: `Aggiungimi su Quantaly Chat crittografata con il mio codice permanente: ${user.userCode}`,
+      title: 'Il mio Codice Quantaly',
+      text: `Aggiungimi su Quantaly Messaggi Protetti con il mio Codice Quantaly: ${user.userCode}`,
     });
     if (!shared) {
       await handleCopyCode();
@@ -199,7 +199,7 @@ export default function ProfileSettings({
           <p className="text-sm text-[#9A9DA6] mt-1">
             {user.email} · Saldo attuale{' '}
             <strong className="text-[#FF6B2B] tabular-nums">
-              {user.qntTokens.toLocaleString('it-IT')} $QNT
+              {user.qntTokens.toLocaleString('it-IT')} Crediti QNT
             </strong>
           </p>
         </div>
@@ -214,32 +214,38 @@ export default function ProfileSettings({
         </button>
       </div>
 
-      {/* Permanent Immutable User Code Card */}
-      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ambient-copper">
+      {/* Metallic Dark Digital Pass: Codice Quantaly */}
+      <div
+        className="relative overflow-hidden rounded-3xl p-6 border border-white/[0.12] flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
+        style={{
+          background:
+            'linear-gradient(135deg, #16181D 0%, #0A0B0D 52%, #1A1410 100%)',
+        }}
+      >
         <AuroraBackdrop variant="header" />
-        <div className="relative z-10 flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1A120E] border border-[#FF6B2B]/35 flex items-center justify-center text-[#FF6B2B] shrink-0">
+        <div className="relative z-10 flex items-start gap-4">
+          <div className="w-11 h-11 rounded-2xl bg-white/[0.06] border border-white/[0.12] flex items-center justify-center text-[#FF6B2B] shrink-0">
             <KeyRound className="w-5 h-5" />
           </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#FF6B2B]">
-              Codice Utente Permanente
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FF6B2B]">
+              Pass Digitale · Codice Quantaly
             </p>
-            <p className="font-mono text-xl font-bold text-white tracking-wider mt-0.5 select-all">
+            <p className="font-mono text-2xl font-bold text-[#F5F5F7] tracking-[0.1em] select-all tabular-nums">
               {user.userCode}
             </p>
-            <p className="text-xs text-[#9A9DA6] mt-1">
-              Questo codice è assegnato alla tua iscrizione e resta sempre lo stesso. Condividilo
-              per ricevere contatti nella Chat E2EE.
+            <p className="text-xs text-[#9A9DA6] max-w-md leading-relaxed">
+              Condividilo coi compagni per chattare in Messaggi Protetti senza scambiare il numero
+              di telefono.
             </p>
           </div>
         </div>
 
-        <div className="relative z-10 flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+        <div className="relative z-10 flex items-center gap-2.5 shrink-0 self-start sm:self-center flex-wrap">
           <button
             type="button"
             onClick={() => void handleCopyCode()}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors"
+            className="min-h-[42px] px-4 py-2 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors"
           >
             {copiedCode ? (
               <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -251,7 +257,7 @@ export default function ProfileSettings({
           <button
             type="button"
             onClick={() => void handleShareCode()}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+            className="min-h-[42px] px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-xs font-medium text-[#F5F5F7] flex items-center gap-1.5 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
             <span>Condividi</span>

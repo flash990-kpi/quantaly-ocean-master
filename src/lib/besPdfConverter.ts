@@ -694,12 +694,12 @@ export async function generateBesAccessiblePdf(
       thickness: 0.5,
       color: palette.border,
     });
-    p.drawText(toWinAnsiSafe(`Quantaly BES/DSA Vault · ${profileSummary.slice(0, 74)}`), {
+    p.drawText(toWinAnsiSafe('Impaginato con Lettura Chiara · Quantaly'), {
       x: MARGIN_X,
       y: 26,
-      size: 7.4,
+      size: 8,
       font: fontRegular,
-      color: palette.muted,
+      color: rgb(142 / 255, 142 / 255, 147 / 255),
     });
     const pageLabel = `Pagina ${pageNum} di ${totalPages}`;
     const labelW = fontBold.widthOfTextAtSize(pageLabel, 7.6);

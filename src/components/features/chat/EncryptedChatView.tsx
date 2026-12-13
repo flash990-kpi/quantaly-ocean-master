@@ -12,6 +12,7 @@ import {
   Fingerprint,
   Share2,
 } from 'lucide-react';
+import Link from 'next/link';
 import { encryptedChatService } from '@/services/encryptedChatService';
 import {
   buildConversationPairId,
@@ -94,14 +95,14 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
       await navigator.clipboard.writeText(user.userCode);
       setCopiedCode(true);
       toast({
-        title: 'Codice utente copiato',
-        description: `${user.userCode} è il tuo codice permanente: condividilo per farti aggiungere.`,
+        title: 'Codice Quantaly copiato',
+        description: `${user.userCode} è il tuo Codice Quantaly: condividilo per chattare senza dare il numero di telefono.`,
         variant: 'success',
       });
       setTimeout(() => setCopiedCode(false), 2000);
     } catch {
       toast({
-        title: 'Il tuo codice permanente',
+        title: 'Il tuo Codice Quantaly',
         description: user.userCode,
         variant: 'info',
       });
@@ -110,8 +111,8 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
 
   const handleShareMyCode = async () => {
     const shared = await shareNative({
-      title: 'Codice Chat E2EE Quantaly',
-      text: `Aggiungimi su Quantaly Chat crittografata con il mio codice permanente: ${user.userCode}`,
+      title: 'Codice Quantaly · Messaggi Protetti',
+      text: `Aggiungimi su Quantaly Messaggi Protetti con il mio Codice Quantaly: ${user.userCode}`,
     });
     if (!shared) {
       await handleCopyMyCode();
@@ -131,8 +132,8 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
       setSelectedContact(contact);
       setCodeInput('');
       toast({
-        title: 'Contatto E2EE aggiunto',
-        description: `${contact.displayName} (${contact.userCode}) pronto per la chat cifrata.`,
+        title: 'Contatto protetto aggiunto',
+        description: `${contact.displayName} (${contact.userCode}) pronto per i Messaggi Protetti.`,
         variant: 'success',
       });
     } catch (err: unknown) {
@@ -169,16 +170,19 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
       <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <AuroraBackdrop variant="header" />
         <div className="relative z-10 min-w-0">
-          <h2 className="font-display text-2xl font-bold text-white">Chat Crittografata E2EE v3</h2>
+          <h2 className="font-display text-2xl font-bold text-white">Messaggi Protetti</h2>
           <p className="text-sm text-[#9A9DA6] mt-1">
-            Zero-Trust End-to-End sul dispositivo: chiavi private non-estraibili in IndexedDB,
-            ECDH P-256 effimero per messaggio (Forward Secrecy) e AES-256-GCM.
+            I messaggi sono cifrati sul tuo dispositivo prima di partire: né Quantaly né la scuola
+            possono leggerli.{' '}
+            <Link href="/trust" className="text-[#FF6B2B] hover:text-[#FF7E45] underline underline-offset-2">
+              Come funziona la protezione
+            </Link>
           </p>
         </div>
 
         <div className="relative z-10 bg-[#050506]/90 border border-[#222429] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
           <div>
-            <p className="text-[11px] text-[#9A9DA6]">Il tuo codice utente permanente</p>
+            <p className="text-[11px] text-[#9A9DA6]">Il tuo Codice Quantaly</p>
             <p className="font-display text-base font-bold text-[#FF6B2B] tabular-nums tracking-wider select-all">
               {user.userCode}
             </p>
@@ -196,7 +200,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
               type="button"
               onClick={() => void handleShareMyCode()}
               className="min-h-[38px] px-3 py-2 rounded-lg bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
-              title="Condividi codice"
+              title="Condividi Codice Quantaly"
             >
               <Share2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
               <span className="hidden sm:inline">Condividi</span>
@@ -215,11 +219,11 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
             <div className="flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#FF6B2B]" />
               <h3 className="font-display text-sm font-bold text-white">
-                Aggiungi con Codice Utente
+                Aggiungi con Codice Quantaly
               </h3>
             </div>
             <p className="text-xs text-[#9A9DA6]">
-              Inserisci il codice permanente ricevuto da un compagno o docente (es. QNT-7K4M-92PX).
+              Inserisci il Codice Quantaly ricevuto da un compagno o docente (es. QNT-7K4M-92PX).
             </p>
             <div className="flex gap-2">
               <input
@@ -303,13 +307,12 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
               </div>
               <div className="space-y-1.5 max-w-md">
                 <h3 className="font-display text-lg font-bold text-white">
-                  Crittografia Zero-Knowledge sul dispositivo
+                  Conversazioni protette sul dispositivo
                 </h3>
                 <p className="text-xs text-[#9A9DA6] leading-relaxed">
-                  Ogni conversazione negozia una chiave simmetrica AES-256-GCM tramite scambio
-                  chiavi ECDH P-256 con vettore di inizializzazione (IV) casuale da 96 bit per ogni
-                  messaggio. Sul database vengono salvati solo i pacchetti cifrati: neppure il
-                  server può leggerli.
+                  Ogni messaggio viene cifrato direttamente sul tuo dispositivo con chiavi univoche
+                  prima di essere inviato. Sui nostri server transitano solo dati cifrati e
+                  illeggibili: nessuno, nemmeno Quantaly, può leggere le tue chat.
                 </p>
               </div>
             </div>
@@ -322,7 +325,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
                     {selectedContact.displayName}
                   </p>
                   <p className="text-[11px] text-[#9A9DA6] tabular-nums">
-                    {selectedContact.userCode} · Ephemeral ECDH P-256 + AES-256-GCM
+                    {selectedContact.userCode} · Conversazione protetta end-to-end
                   </p>
                 </div>
 
@@ -387,7 +390,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder={`Messaggio cifrato AES-256 per ${selectedContact.displayName}...`}
+                  placeholder={`Scrivi un messaggio protetto a ${selectedContact.displayName}...`}
                   className="flex-1 bg-[#050506] border border-[#222429] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
                 <button
