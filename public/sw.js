@@ -1,0 +1,170 @@
+/* Quantaly Unified Service Worker v2.6
+ * - Offline precaching of app shell, /offline, /privacy, and PWA icons
+ * - Network-first for HTML navigations with graceful /offline fallback
+ * - Cache-first / stale-while-revalidate for static assets
+ * - SAFE opt-in update flow: NEVER auto-calls skipWaiting() while user types!
+ *   Waits for explicit { type: 'SKIP_WAITING' } from the discreet update toast.
+ */
+
+const CACHE_VERSION = 'quantaly-pwa-v2.6';
+const STATIC_CACHE = `${CACHE_VERSION}-static`;
+const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+
+const PRECACHE_URLS = [
+  '/',
+  '/offline',
+  '/privacy',
+  '/manifest.json',
+  '/pwa-192.png',
+  '/pwa-512.png',
+  '/pwa-maskable-512.png',
+  '/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(STATIC_CACHE).then((cache) =>
+      Promise.allSettled(
+        PRECACHE_URLS.map((url) =>
+          cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)
+        )
+      )
+    )
+  );
+  // Intentionally do NOT call self.skipWaiting() here to prevent mid-session reloads
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('quantaly-pwa-') && k !== STATIC_CACHE && k !== RUNTIME_CACHE)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (!event.data || typeof event.data !== 'object') return;
+
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+
+  if (event.data.type === 'CLEAR_CACHE') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    );
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never cache API routes or Next.js hot/internal data endpoints that require fresh auth
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Navigation requests: Network-first with /offline fallback
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          const offlineFallback = await caches.match('/offline');
+          if (offlineFallback) return offlineFallback;
+          return new Response('Quantaly Offline', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        })
+    );
+    return;
+  }
+
+  // Static Next.js build assets & icons: Stale-while-revalidate
+  if (
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.woff2') ||
+    url.pathname === '/manifest.json'
+  ) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok) {
+              const copy = response.clone();
+              caches
+                .open(RUNTIME_CACHE)
+                .then((cache) => cache.put(request, copy))
+                .catch(() => undefined);
+            }
+            return response;
+          })
+          .catch(() => cached);
+
+        return cached || networkPromise;
+      })
+    );
+  }
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Quantaly',
+    body: 'Hai una nuova notifica didattica su Quantaly.',
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+      };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/pwa-192.png',
+      badge: '/pwa-192.png',
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/');
+      return undefined;
+    })
+  );
+});

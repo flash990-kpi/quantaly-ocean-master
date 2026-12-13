@@ -11,6 +11,7 @@ import {
   HelpCircle,
   Trophy,
   User,
+  Shield,
   type LucideIcon,
 } from 'lucide-react';
 import type { AppTabId } from '@/types';
@@ -27,7 +28,7 @@ export const NAV_SECTIONS: Array<{ id: NavItem['section']; label: string }> = [
   { id: 'didattica', label: 'Google Workspace' },
   { id: 'collaborazione', label: 'Aula & Messaggi' },
   { id: 'sfide', label: 'Economia & Sfide' },
-  { id: 'account', label: 'Inclusione & Profilo' },
+  { id: 'account', label: 'Inclusione & Legale' },
 ];
 
 export const APP_NAV_ITEMS: NavItem[] = [
@@ -104,16 +105,23 @@ export const APP_NAV_ITEMS: NavItem[] = [
   {
     id: 'accessibility',
     label: 'Personalizzazione BES/DSA',
-    subtitle: 'Font, dimensioni, filtri Irlen, righello di lettura, Bionic Reading e audio',
+    subtitle: 'Font, Aurora Boreale calma, filtri Irlen, righello di lettura e audio',
     section: 'account',
     icon: Sliders,
   },
   {
     id: 'profile',
     label: 'Profilo',
-    subtitle: 'Codice utente permanente, identità scolastica e account',
+    subtitle: 'Codice utente permanente, identità scolastica, PWA e account',
     section: 'account',
     icon: User,
+  },
+  {
+    id: 'legal',
+    label: 'Privacy & Cookie',
+    subtitle: 'Informativa GDPR, preferenze cookie e gestione amministratore',
+    section: 'account',
+    icon: Shield,
   },
 ];
 

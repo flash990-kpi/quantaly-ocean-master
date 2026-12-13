@@ -73,7 +73,7 @@ export async function dispatchNativeNotification({
 export function registerPwaServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker
-    .register('/firebase-messaging-sw.js')
+    .register('/sw.js')
     .catch((err) => {
       console.warn('[Quantaly PWA] Service Worker registration notice:', err);
     });

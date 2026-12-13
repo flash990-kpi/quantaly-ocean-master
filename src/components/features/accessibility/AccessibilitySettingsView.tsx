@@ -13,10 +13,15 @@ import {
   Palette,
 } from 'lucide-react';
 import { userService } from '@/services/userService';
-import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
+import { AURORA_PRESETS, DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
 import { useToast } from '@/context/ToastContext';
+import AuroraBackdrop, {
+  extractAuroraConfig,
+  saveLocalAuroraConfig,
+} from '@/components/ui/AuroraBackdrop';
 import type {
   AccessibleFontFamily,
+  AuroraPresetId,
   ContrastMode,
   IrlenOverlayMode,
   NeuroSettings,
@@ -193,11 +198,13 @@ export default function AccessibilitySettingsView({
       next.dyslexicFont = patch.fontFamily === 'dyslexic';
     }
     setSettings(next);
+    saveLocalAuroraConfig(extractAuroraConfig(next));
     onUpdateUser({ ...user, neuroSettings: next });
   };
 
   const applyPreset = (preset: BesPreset) => {
     setSettings(preset.values);
+    saveLocalAuroraConfig(extractAuroraConfig(preset.values));
     onUpdateUser({ ...user, neuroSettings: preset.values });
     toast({
       title: `Profilo "${preset.label}" applicato`,
@@ -209,10 +216,11 @@ export default function AccessibilitySettingsView({
   const handleReset = () => {
     const base = { ...DEFAULT_NEURO_SETTINGS };
     setSettings(base);
+    saveLocalAuroraConfig(extractAuroraConfig(base));
     onUpdateUser({ ...user, neuroSettings: base });
     toast({
       title: 'Impostazioni ripristinate',
-      description: 'Tutti i parametri BES/DSA sono tornati ai valori standard.',
+      description: 'Tutti i parametri BES/DSA e Aurora sono tornati ai valori standard.',
       variant: 'info',
     });
   };
@@ -257,8 +265,9 @@ export default function AccessibilitySettingsView({
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#1E2026]">
-        <div>
+      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <AuroraBackdrop variant="header" overrideConfig={extractAuroraConfig(settings)} />
+        <div className="relative z-10 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
             Motore Adattivo BES / DSA
           </p>
@@ -271,11 +280,11 @@ export default function AccessibilitySettingsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="relative z-10 flex items-center gap-2 self-start sm:self-auto flex-wrap">
           <button
             type="button"
             onClick={handleReset}
-            className="px-3.5 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
+            className="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Ripristina</span>
@@ -284,7 +293,7 @@ export default function AccessibilitySettingsView({
             type="button"
             onClick={() => void handleSave()}
             disabled={saving}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+            className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? 'Salvataggio...' : 'Salva nel profilo'}</span>
@@ -538,6 +547,195 @@ export default function AccessibilitySettingsView({
           </div>
         </section>
       </div>
+
+      {/* Calm Localized Aurora Borealis Customization */}
+      <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#1E2026]">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#FF6B2B]" />
+            <div>
+              <h3 className="font-display text-base font-bold text-white">
+                Aurora Boreale Calma (Intestazioni & Pannelli Chiave)
+              </h3>
+              <p className="text-xs text-[#9A9DA6]">
+                Animazione lenta e discreta dietro intestazioni ed hero, completamente personalizzabile
+                e disattivabile in un tocco.
+              </p>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2.5 cursor-pointer self-start sm:self-auto">
+            <span className="text-xs font-semibold text-white">
+              {settings.auroraEnabled !== false && !settings.reducedMotion ? 'Attiva' : 'Disattivata'}
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.auroraEnabled !== false}
+              onChange={(e) => applyPatch({ auroraEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[#FF6B2B]"
+            />
+          </label>
+        </div>
+
+        {settings.reducedMotion && (
+          <p className="text-xs text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-xl px-3.5 py-2.5">
+            L’opzione &ldquo;Riduci tutte le animazioni&rdquo; è attiva: l’Aurora Boreale rimane
+            automaticamente spenta per tutelare il comfort sensoriale.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Controls */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-[#CBD5E1]">Preset cromatici rilassanti</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {AURORA_PRESETS.map((preset) => {
+                  const active = (settings.auroraPreset || 'obsidian-copper') === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        applyPatch({
+                          auroraPreset: preset.id as AuroraPresetId,
+                          auroraPrimaryColor: preset.primary,
+                          auroraSecondaryColor: preset.secondary,
+                        })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-colors flex items-center justify-between gap-3 ${
+                        active
+                          ? 'bg-[#1A120E] border-[#FF6B2B] text-white'
+                          : 'bg-[#050506] border-[#222429] text-[#9A9DA6] hover:text-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">{preset.label}</p>
+                        <p className="text-[11px] text-[#6B6E77] truncate mt-0.5">
+                          {preset.description}
+                        </p>
+                      </div>
+                      <div className="flex items-center -space-x-1.5 flex-shrink-0">
+                        <span
+                          className="w-4 h-4 rounded-full border border-white/25"
+                          style={{ backgroundColor: preset.primary }}
+                        />
+                        <span
+                          className="w-4 h-4 rounded-full border border-white/25"
+                          style={{ backgroundColor: preset.secondary }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Dual Custom Color Pickers */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#1E2026]">
+              <label className="flex items-center justify-between gap-3 bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 cursor-pointer">
+                <div>
+                  <p className="text-xs font-medium text-white">Colore primario</p>
+                  <p className="text-[11px] font-mono text-[#6B6E77]">
+                    {settings.auroraPrimaryColor || '#FF6B2B'}
+                  </p>
+                </div>
+                <input
+                  type="color"
+                  value={settings.auroraPrimaryColor || '#FF6B2B'}
+                  onChange={(e) =>
+                    applyPatch({
+                      auroraPreset: 'custom',
+                      auroraPrimaryColor: e.target.value,
+                    })
+                  }
+                  className="w-8 h-8 rounded-lg bg-transparent border-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 cursor-pointer">
+                <div>
+                  <p className="text-xs font-medium text-white">Colore secondario</p>
+                  <p className="text-[11px] font-mono text-[#6B6E77]">
+                    {settings.auroraSecondaryColor || '#38BDF8'}
+                  </p>
+                </div>
+                <input
+                  type="color"
+                  value={settings.auroraSecondaryColor || '#38BDF8'}
+                  onChange={(e) =>
+                    applyPatch({
+                      auroraPreset: 'custom',
+                      auroraSecondaryColor: e.target.value,
+                    })
+                  }
+                  className="w-8 h-8 rounded-lg bg-transparent border-0 cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {/* Scale & Intensity Sliders */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#1E2026]">
+              <div>
+                <div className="flex justify-between text-xs text-[#CBD5E1] mb-1 tabular-nums">
+                  <span>Grandezza onde aurora</span>
+                  <span className="text-[#FF6B2B] font-semibold">
+                    {settings.auroraScale ?? 100}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={160}
+                  step={5}
+                  value={settings.auroraScale ?? 100}
+                  onChange={(e) => applyPatch({ auroraScale: Number(e.target.value) })}
+                  className="w-full accent-[#FF6B2B]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-[#CBD5E1] mb-1 tabular-nums">
+                  <span>Intensità luminosa</span>
+                  <span className="text-[#FF6B2B] font-semibold">
+                    {settings.auroraIntensity ?? 48}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={2}
+                  value={settings.auroraIntensity ?? 48}
+                  onChange={(e) => applyPatch({ auroraIntensity: Number(e.target.value) })}
+                  className="w-full accent-[#FF6B2B]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Live Aurora Preview Panel */}
+          <div className="lg:col-span-5 relative overflow-hidden rounded-2xl border border-[#222429] bg-[#050506] p-5 min-h-[210px] flex flex-col justify-between">
+            <AuroraBackdrop variant="preview" overrideConfig={extractAuroraConfig(settings)} />
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
+                Anteprima dal vivo
+              </p>
+              <h4 className="font-display text-lg font-bold text-white mt-1">
+                Intestazione Quantaly
+              </h4>
+              <p className="text-xs text-[#CBD5E1] mt-1 leading-relaxed">
+                L’aurora scorre dolcemente solo dietro intestazioni e hero, lasciando testi, tabelle
+                e chat ad altissimo contrasto.
+              </p>
+            </div>
+            <div className="relative z-10 pt-4 flex items-center justify-between text-[11px] text-[#9A9DA6] tabular-nums">
+              <span>Scala {settings.auroraScale ?? 100}%</span>
+              <span>Intensità {settings.auroraIntensity ?? 48}%</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Bottom: TTS Calibration & Live Interactive Reading Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

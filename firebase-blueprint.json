@@ -18,12 +18,68 @@
         "level": { "type": "number" }
       },
       "required": ["displayName", "email"]
+    },
+    "LegalPolicyDocument": {
+      "title": "LegalPolicyDocument",
+      "description": "Global GDPR Privacy & Cookie Policy synchronized in real time for all users",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "version": { "type": "string", "maxLength": 32 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "privacySections": { "type": "array" },
+        "cookieSections": { "type": "array" },
+        "cookieTable": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": [
+        "title",
+        "version",
+        "effectiveDate",
+        "summary",
+        "privacySections",
+        "cookieSections",
+        "cookieTable",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "LegalAdminAuthConfig": {
+      "title": "LegalAdminAuthConfig",
+      "description": "Serverless-safe salted scrypt password hash and authorized admin email allowlist for global legal policy management",
+      "type": "object",
+      "properties": {
+        "saltHex": { "type": "string", "maxLength": 64 },
+        "hashHex": { "type": "string", "maxLength": 128 },
+        "algorithm": { "type": "string", "enum": ["scrypt"] },
+        "authorizedEmails": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": [
+        "saltHex",
+        "hashHex",
+        "algorithm",
+        "authorizedEmails",
+        "updatedAt",
+        "updatedBy"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
       "description": "User account documents stored by user UID"
+    },
+    "/legal_documents/privacy_cookie_policy": {
+      "schema": "LegalPolicyDocument",
+      "description": "Publicly readable, admin-writable global Privacy & Cookie Policy"
+    },
+    "/legal_config/admin_auth": {
+      "schema": "LegalAdminAuthConfig",
+      "description": "Admin authentication hash (scrypt) and dynamic authorized email allowlist"
     }
   }
 }

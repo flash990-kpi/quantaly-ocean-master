@@ -10,6 +10,7 @@ import {
   Send,
   KeyRound,
   Fingerprint,
+  Share2,
 } from 'lucide-react';
 import { encryptedChatService } from '@/services/encryptedChatService';
 import {
@@ -18,6 +19,8 @@ import {
   normalizeUserCode,
 } from '@/lib/cryptoE2E';
 import { useToast } from '@/context/ToastContext';
+import { usePwa } from '@/hooks/usePwa';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import type { EncryptedContact, EncryptedDirectMessage, UserProfile } from '@/types';
 
 interface EncryptedChatViewProps {
@@ -26,6 +29,7 @@ interface EncryptedChatViewProps {
 
 export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
   const { toast } = useToast();
+  const { shareNative } = usePwa();
   const [myPublicKeyJwk, setMyPublicKeyJwk] = useState<string | undefined>(user.publicKeyJwk);
   const [contacts, setContacts] = useState<EncryptedContact[]>([]);
   const [selectedContact, setSelectedContact] = useState<EncryptedContact | null>(null);
@@ -104,6 +108,16 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
     }
   };
 
+  const handleShareMyCode = async () => {
+    const shared = await shareNative({
+      title: 'Codice Chat E2EE Quantaly',
+      text: `Aggiungimi su Quantaly Chat crittografata con il mio codice permanente: ${user.userCode}`,
+    });
+    if (!shared) {
+      await handleCopyMyCode();
+    }
+  };
+
   const handleAddContact = async (e: React.FormEvent) => {
     e.preventDefault();
     const formatted = normalizeUserCode(codeInput);
@@ -152,8 +166,9 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
   return (
     <div className="space-y-6">
       {/* Header + Permanent User Code Card */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#1E2026]">
-        <div>
+      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <AuroraBackdrop variant="header" />
+        <div className="relative z-10 min-w-0">
           <h2 className="font-display text-2xl font-bold text-white">Chat Crittografata E2EE</h2>
           <p className="text-sm text-[#9A9DA6] mt-1">
             Messaggistica End-to-End cifrata sul dispositivo con ECDH P-256 + HKDF-SHA-256 +
@@ -161,21 +176,32 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
           </p>
         </div>
 
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-xl px-4 py-3 flex items-center justify-between gap-4 flex-shrink-0">
+        <div className="relative z-10 bg-[#050506]/90 border border-[#222429] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
           <div>
             <p className="text-[11px] text-[#9A9DA6]">Il tuo codice utente permanente</p>
             <p className="font-display text-base font-bold text-[#FF6B2B] tabular-nums tracking-wider select-all">
               {user.userCode}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleCopyMyCode()}
-            className="px-3 py-2 rounded-lg bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
-          >
-            {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedCode ? 'Copiato' : 'Copia codice'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyMyCode()}
+              className="min-h-[38px] px-3 py-2 rounded-lg bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            >
+              {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedCode ? 'Copiato' : 'Copia'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareMyCode()}
+              className="min-h-[38px] px-3 py-2 rounded-lg bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+              title="Condividi codice"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
+              <span className="hidden sm:inline">Condividi</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -269,7 +295,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
         </aside>
 
         {/* Right: Active E2EE Conversation */}
-        <section className="lg:col-span-8 bg-[#0D0E10] border border-[#222429] rounded-xl flex flex-col h-[590px]">
+        <section className="lg:col-span-8 bg-[#0D0E10] border border-[#222429] rounded-xl flex flex-col h-[70dvh] min-h-[440px] lg:h-[590px]">
           {!selectedContact ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
               <div className="w-12 h-12 rounded-xl bg-[#141518] border border-[#222429] flex items-center justify-center text-[#FF6B2B]">
@@ -333,7 +359,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
                         className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                       >
                         <div
-                          className={`px-4 py-2.5 rounded-xl text-xs leading-relaxed max-w-[80%] ${
+                          className={`px-4 py-2.5 rounded-xl text-xs leading-relaxed max-w-[85%] break-words ${
                             isMine
                               ? 'bg-[#1D1510] border border-[#FF6B2B]/40 text-white'
                               : 'bg-[#141518] border border-[#222429] text-[#F1F5F9]'

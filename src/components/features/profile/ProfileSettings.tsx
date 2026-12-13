@@ -1,23 +1,41 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Save, LogOut, Copy, Check, KeyRound } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Save,
+  LogOut,
+  Copy,
+  Check,
+  KeyRound,
+  Share2,
+  Trash2,
+  Shield,
+  Smartphone,
+} from 'lucide-react';
 import { userService } from '@/services/userService';
 import { useToast } from '@/context/ToastContext';
+import { usePwa } from '@/hooks/usePwa';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import type { UserProfile, UserRole } from '@/types';
 
 interface ProfileSettingsProps {
   user: UserProfile;
   onUpdateUser: (updated: UserProfile) => void;
   onLogout: () => void;
+  onOpenLegal?: () => void;
 }
 
 export default function ProfileSettings({
   user,
   onUpdateUser,
   onLogout,
+  onOpenLegal,
 }: ProfileSettingsProps) {
   const { toast } = useToast();
+  const { isOnline, isInstalled, clearOfflineCache, shareNative } = usePwa();
+  const [clearingCache, setClearingCache] = useState(false);
   const [displayName, setDisplayName] = useState(user.displayName);
   const [schoolName, setSchoolName] = useState(user.schoolName);
   const [role, setRole] = useState<UserRole>(user.role);
@@ -52,6 +70,30 @@ export default function ProfileSettings({
       setTimeout(() => setCopiedCode(false), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleShareCode = async () => {
+    const shared = await shareNative({
+      title: 'Codice Quantaly Chat E2EE',
+      text: `Aggiungimi su Quantaly Chat crittografata con il mio codice permanente: ${user.userCode}`,
+    });
+    if (!shared) {
+      await handleCopyCode();
+    }
+  };
+
+  const handleClearCache = async () => {
+    setClearingCache(true);
+    try {
+      await clearOfflineCache();
+      toast({
+        title: 'Cache offline svuotata',
+        description: 'Le risorse memorizzate in locale sono state azzerate.',
+        variant: 'success',
+      });
+    } finally {
+      setClearingCache(false);
     }
   };
 
@@ -107,8 +149,9 @@ export default function ProfileSettings({
       </div>
 
       {/* Permanent Immutable User Code Card */}
-      <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ambient-copper">
-        <div className="flex items-start gap-3">
+      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ambient-copper">
+        <AuroraBackdrop variant="header" />
+        <div className="relative z-10 flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#1A120E] border border-[#FF6B2B]/35 flex items-center justify-center text-[#FF6B2B] shrink-0">
             <KeyRound className="w-5 h-5" />
           </div>
@@ -126,18 +169,28 @@ export default function ProfileSettings({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleCopyCode()}
-          className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors shrink-0 self-start sm:self-center"
-        >
-          {copiedCode ? (
-            <Check className="w-3.5 h-3.5 text-emerald-600" />
-          ) : (
-            <Copy className="w-3.5 h-3.5" />
-          )}
-          <span>{copiedCode ? 'Copiato' : 'Copia codice'}</span>
-        </button>
+        <div className="relative z-10 flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+          <button
+            type="button"
+            onClick={() => void handleCopyCode()}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors"
+          >
+            {copiedCode ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span>{copiedCode ? 'Copiato' : 'Copia codice'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShareCode()}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+          >
+            <Share2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            <span>Condividi</span>
+          </button>
+        </div>
       </div>
 
       <form
@@ -240,13 +293,64 @@ export default function ProfileSettings({
           <button
             type="submit"
             disabled={saving}
-            className="px-5 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'Salvataggio...' : 'Salva modifiche'}</span>
           </button>
         </div>
       </form>
+
+      {/* PWA, Offline Cache & Privacy Controls */}
+      <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#1E2026]">
+          <div className="flex items-center gap-2.5">
+            <Smartphone className="w-4 h-4 text-[#FF6B2B]" />
+            <div>
+              <h3 className="font-display text-base font-bold text-white">
+                App Mobile (PWA), Cache & Privacy
+              </h3>
+              <p className="text-xs text-[#9A9DA6]">
+                Stato rete: <strong className="text-white">{isOnline ? 'Online' : 'Offline'}</strong> ·
+                Modalità:{' '}
+                <strong className="text-white">{isInstalled ? 'App installata' : 'Browser web'}</strong>
+              </p>
+            </div>
+          </div>
+          <PwaInstallButton />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handleClearCache()}
+            disabled={clearingCache}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-2 transition-colors disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            <span>{clearingCache ? 'Pulizia in corso...' : 'Svuota cache offline'}</span>
+          </button>
+
+          {onOpenLegal ? (
+            <button
+              type="button"
+              onClick={onOpenLegal}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#FF6B2B]" />
+              <span>Privacy & Cookie Policy</span>
+            </button>
+          ) : (
+            <Link
+              href="/privacy"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#FF6B2B]" />
+              <span>Privacy & Cookie Policy</span>
+            </Link>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

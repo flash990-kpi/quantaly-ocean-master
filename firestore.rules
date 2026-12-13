@@ -9,6 +9,92 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 3
+        && request.auth.token.email_verified == true;
+    }
+
+    function isPrimaryLegalOwner() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() == 'quantalyarchitect@gmail.com';
+    }
+
+    function isLegalAdmin() {
+      return isPrimaryLegalOwner() || (
+        hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/legal_config/admin_auth)
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/legal_config/admin_auth).data.authorizedEmails
+      );
+    }
+
+    function isValidLegalPolicy(data) {
+      return data.keys().hasOnly([
+        'title',
+        'version',
+        'effectiveDate',
+        'summary',
+        'privacySections',
+        'cookieSections',
+        'cookieTable',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.title is string && data.title.size() > 0 && data.title.size() <= 180
+      && data.version is string && data.version.size() > 0 && data.version.size() <= 32
+      && data.effectiveDate is string && data.effectiveDate.size() > 0 && data.effectiveDate.size() <= 32
+      && data.summary is string && data.summary.size() > 0 && data.summary.size() <= 2000
+      && data.privacySections is list && data.privacySections.size() > 0 && data.privacySections.size() <= 30
+      && data.cookieSections is list && data.cookieSections.size() > 0 && data.cookieSections.size() <= 30
+      && data.cookieTable is list && data.cookieTable.size() <= 40
+      && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64
+      && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 120;
+    }
+
+    function isValidLegalAdminAuth(data) {
+      return data.keys().hasOnly([
+        'saltHex',
+        'hashHex',
+        'algorithm',
+        'authorizedEmails',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.saltHex is string && data.saltHex.size() <= 64
+      && data.hashHex is string && data.hashHex.size() <= 128
+      && data.algorithm == 'scrypt'
+      && data.authorizedEmails is list && data.authorizedEmails.size() > 0 && data.authorizedEmails.size() <= 20
+      && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64
+      && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 120;
+    }
+
+    // Global Privacy & Cookie Policy: publicly readable for GDPR compliance before login,
+    // strictly writable only by verified legal admins.
+    match /legal_documents/{docId} {
+      allow read: if true;
+      allow create, update: if isLegalAdmin()
+        && docId == 'privacy_cookie_policy'
+        && isValidLegalPolicy(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Serverless-safe admin password hash (scrypt) & dynamic admin email allowlist.
+    // First-run creation allowed once by a verified signed-in user claiming ownership;
+    // subsequent updates restricted to legal admins.
+    match /legal_config/{docId} {
+      allow get: if isSignedIn() && docId == 'admin_auth';
+      allow list: if false;
+      allow create: if hasVerifiedEmail()
+        && docId == 'admin_auth'
+        && isValidLegalAdminAuth(request.resource.data)
+        && request.auth.token.email.lower() in request.resource.data.authorizedEmails;
+      allow update: if isLegalAdmin()
+        && docId == 'admin_auth'
+        && isValidLegalAdminAuth(request.resource.data);
+      allow delete: if false;
+    }
+
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create, update: if isOwner(userId);

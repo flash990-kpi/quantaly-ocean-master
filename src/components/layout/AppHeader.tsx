@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Bell, Coins, Menu, Search, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { getNavItem } from '@/config/navigation';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import type { AppTabId, QuantalyNotification, UserProfile } from '@/types';
 
 interface AppHeaderProps {
@@ -35,27 +36,29 @@ export default function AppHeader({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-[#000000]/95 border-b border-[#1E2026] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-20 min-h-[64px] bg-[#000000]/95 backdrop-blur-md border-b border-[#1E2026] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 pt-safe">
       {/* Left: Mobile Trigger + Active Section Title */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-xl bg-[#0D0E10] border border-[#222429] text-[#CBD5E1] hover:text-white transition-colors"
+          className="lg:hidden min-h-[40px] min-w-[40px] p-2 rounded-xl bg-[#0D0E10] border border-[#222429] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
           aria-label="Apri menu di navigazione"
         >
           <Menu className="w-4 h-4" />
         </button>
         <div className="min-w-0">
-          <h1 className="font-display text-lg font-bold text-white truncate leading-tight">
+          <h1 className="font-display text-base sm:text-lg font-bold text-white truncate leading-tight">
             {currentNav.label}
           </h1>
           <p className="text-xs text-[#6B6E77] truncate hidden sm:block">{currentNav.subtitle}</p>
         </div>
       </div>
 
-      {/* Right: Workspace Status, $QNT Balance, Search, Notifications */}
-      <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+      {/* Right: PWA Install, Workspace Status, $QNT Balance, Search, Notifications */}
+      <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+        <PwaInstallButton compact />
+
         {workspaceConnected ? (
           <div className="hidden md:flex items-center gap-1.5 text-xs text-emerald-400 px-2.5 py-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -66,7 +69,7 @@ export default function AppHeader({
             type="button"
             onClick={() => void onConnectWorkspace()}
             disabled={isConnectingWorkspace}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-xs font-medium text-white transition-colors disabled:opacity-50"
+            className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-xs font-medium text-white transition-colors disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 text-[#FF6B2B] ${isConnectingWorkspace ? 'animate-spin' : ''}`}
@@ -79,10 +82,11 @@ export default function AppHeader({
           type="button"
           onClick={onOpenMarketplaceLedger}
           title="Saldo $QNT e registro transazioni"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-xs font-semibold text-[#FF6B2B] tabular-nums transition-colors"
+          className="min-h-[38px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-xs font-semibold text-[#FF6B2B] tabular-nums transition-colors"
         >
-          <Coins className="w-3.5 h-3.5" />
-          <span>{user.qntTokens.toLocaleString('it-IT')} $QNT</span>
+          <Coins className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{user.qntTokens.toLocaleString('it-IT')}</span>
+          <span className="hidden xs:inline">$QNT</span>
         </button>
 
         <button
@@ -90,7 +94,7 @@ export default function AppHeader({
           onClick={onOpenSearch}
           title="Cerca utenti"
           aria-label="Cerca utenti"
-          className="p-2 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-[#9A9DA6] hover:text-white transition-colors"
+          className="min-h-[38px] min-w-[38px] p-2 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-[#9A9DA6] hover:text-white flex items-center justify-center transition-colors"
         >
           <Search className="w-4 h-4" />
         </button>
@@ -101,7 +105,7 @@ export default function AppHeader({
             onClick={() => setShowNotifs((prev) => !prev)}
             title="Notifiche"
             aria-label="Notifiche"
-            className="p-2 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-[#9A9DA6] hover:text-white transition-colors relative"
+            className="min-h-[38px] min-w-[38px] p-2 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-[#9A9DA6] hover:text-white flex items-center justify-center transition-colors relative"
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
@@ -112,7 +116,7 @@ export default function AppHeader({
           </button>
 
           {showNotifs && (
-            <div className="absolute right-0 mt-2 w-80 bg-[#0D0E10] border border-[#222429] rounded-2xl shadow-2xl overflow-hidden z-40">
+            <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] bg-[#0D0E10] border border-[#222429] rounded-2xl shadow-2xl overflow-hidden z-40">
               <div className="px-4 py-3 border-b border-[#1E2026] flex items-center justify-between">
                 <span className="text-xs font-semibold text-white">Notifiche</span>
                 <span className="text-xs text-[#6B6E77] tabular-nums">

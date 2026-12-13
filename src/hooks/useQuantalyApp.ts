@@ -12,7 +12,6 @@ import {
 } from '@/lib/firebase';
 import {
   dispatchNativeNotification,
-  registerPwaServiceWorker,
   requestNotificationPermission,
 } from '@/lib/notifications';
 import { APP_LOGO_PATH, INITIAL_MARKETPLACE_ITEMS } from '@/config/defaults';
@@ -31,6 +30,22 @@ import type {
   UserProfile,
 } from '@/types';
 
+const VALID_SHORTCUT_TABS: ReadonlySet<string> = new Set([
+  'dashboard',
+  'workspace',
+  'meet',
+  'calendar',
+  'forms',
+  'chat',
+  'community',
+  'accessibility',
+  'marketplace',
+  'quizzes',
+  'awards',
+  'profile',
+  'legal',
+]);
+
 export function useQuantalyApp() {
   const { toast } = useToast();
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -43,25 +58,21 @@ export function useQuantalyApp() {
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [notifications, setNotifications] = useState<QuantalyNotification[]>([]);
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const [showIosPwaNotice, setShowIosPwaNotice] = useState(false);
-  const [workspaceConnected, setWorkspaceConnected] = useState<boolean>(
-    () => Boolean(getCachedAccessToken())
-  );
+  const [workspaceConnected, setWorkspaceConnected] = useState<boolean>(false);
   const [isConnectingWorkspace, setIsConnectingWorkspace] = useState(false);
 
-  // Boot side effects: PWA SW, iOS notice, Firestore connectivity check, reactive Workspace token
+  // Boot side effects: PWA App Shortcut (?tab=...), Firestore connectivity check, reactive Workspace token
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const isIos =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-      !(window as Window & { MSStream?: unknown }).MSStream;
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
-    if (isIos && !isStandalone) {
-      setShowIosPwaNotice(true);
+    setWorkspaceConnected(Boolean(getCachedAccessToken()));
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get('tab');
+    if (requestedTab && VALID_SHORTCUT_TABS.has(requestedTab)) {
+      setActiveTab(requestedTab as AppTabId);
     }
 
-    registerPwaServiceWorker();
     void requestNotificationPermission();
     void testFirestoreConnection();
 
@@ -289,8 +300,6 @@ export function useQuantalyApp() {
     notifications,
     showSearchModal,
     setShowSearchModal,
-    showIosPwaNotice,
-    setShowIosPwaNotice,
     workspaceConnected,
     isConnectingWorkspace,
     handleConnectWorkspace,

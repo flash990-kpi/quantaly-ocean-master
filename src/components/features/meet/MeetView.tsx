@@ -18,11 +18,14 @@ import {
   ShieldCheck,
   Info,
   Camera,
+  Share2,
 } from 'lucide-react';
 import { meetRoomService, normalizeRoomCode } from '@/services/meetService';
 import { aiService } from '@/services/aiService';
 import { useToast } from '@/context/ToastContext';
+import { usePwa } from '@/hooks/usePwa';
 import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import type { MeetRoom, MeetRoomMessage, UserProfile } from '@/types';
 
 interface MeetViewProps {
@@ -53,6 +56,7 @@ export default function MeetView({
   onConnectWorkspace,
 }: MeetViewProps) {
   const { toast } = useToast();
+  const { shareNative } = usePwa();
   const [activeRoom, setActiveRoom] = useState<MeetRoom | null>(null);
   const [roomTitleInput, setRoomTitleInput] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -252,6 +256,18 @@ export default function MeetView({
     }
   };
 
+  const handleShareRoom = async () => {
+    if (!activeRoom) return;
+    const shared = await shareNative({
+      title: `Lezione Google Meet: ${activeRoom.title}`,
+      text: `Entra nell'aula Quantaly con il codice Google Meet: ${activeRoom.code}`,
+      url: activeRoom.meetUri,
+    });
+    if (!shared) {
+      await handleCopyCode();
+    }
+  };
+
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRoom || !chatInput.trim() || sendingChat) return;
@@ -356,18 +372,21 @@ export default function MeetView({
 
       {!activeRoom ? (
         <div className="space-y-6">
-          <div className="pb-5 border-b border-[#1E2026]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
-              100% Ecosistema Google Workspace
-            </p>
-            <h2 className="font-display text-2xl font-bold text-white mt-1">
-              Aula Virtuale Google Meet
-            </h2>
-            <p className="text-sm text-[#9A9DA6] mt-1 max-w-2xl">
-              Genera un codice stanza ufficiale Google Meet in un secondo tramite Google Meet API v2
-              o Google Calendar, condividilo con la classe e usa la Chat Aula live integrata senza
-              provider esterni.
-            </p>
+          <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6">
+            <AuroraBackdrop variant="header" />
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
+                100% Ecosistema Google Workspace
+              </p>
+              <h2 className="font-display text-2xl font-bold text-white mt-1">
+                Aula Virtuale Google Meet
+              </h2>
+              <p className="text-sm text-[#9A9DA6] mt-1 max-w-2xl">
+                Genera un codice stanza ufficiale Google Meet in un secondo tramite Google Meet API v2
+                o Google Calendar, condividilo con la classe e usa la Chat Aula live integrata senza
+                provider esterni.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -487,7 +506,7 @@ export default function MeetView({
               <button
                 type="button"
                 onClick={() => void handleCopyCode()}
-                className="px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
               >
                 {copiedCode ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -497,11 +516,20 @@ export default function MeetView({
                 <span>{copiedCode ? 'Copiato' : 'Copia codice'}</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => void handleShareRoom()}
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                <span>Condividi</span>
+              </button>
+
               <a
                 href={activeRoom.meetUri}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Apri su Google Meet</span>
@@ -510,7 +538,7 @@ export default function MeetView({
               <button
                 type="button"
                 onClick={toggleTranscription}
-                className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                   isTranscribing
                     ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
                     : 'bg-[#141518] border-[#262930] text-[#CBD5E1] hover:bg-[#1C1E24]'
@@ -527,7 +555,7 @@ export default function MeetView({
               <button
                 type="button"
                 onClick={() => setShowChat((v) => !v)}
-                className="px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
               >
                 <MessageSquare className="w-3.5 h-3.5 text-[#FF6B2B]" />
                 <span>{showChat ? 'Nascondi Chat' : 'Mostra Chat'}</span>
@@ -536,7 +564,7 @@ export default function MeetView({
               <button
                 type="button"
                 onClick={() => void handleLeaveRoom()}
-                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <PhoneOff className="w-3.5 h-3.5" />
                 <span>Esci</span>
@@ -549,22 +577,23 @@ export default function MeetView({
             <div
               className={`${
                 showChat ? 'lg:col-span-8' : 'lg:col-span-12'
-              } bg-[#0D0E10] border border-[#222429] rounded-2xl overflow-hidden flex flex-col justify-between p-6 min-h-[540px] ambient-copper`}
+              } relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col justify-between p-5 sm:p-6 min-h-[480px] sm:min-h-[540px] ambient-copper`}
             >
+              <AuroraBackdrop variant="card" />
               {/* Top studio status */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
                     Sala Regia Google Meet
                   </p>
-                  <h3 className="font-display text-xl font-bold text-white mt-0.5">
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-white mt-0.5 break-all sm:break-normal">
                     meet.google.com/{activeRoom.code}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => (previewActive ? stopLocalMedia() : void startLocalMedia())}
-                  className="px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5 text-[#FF6B2B]" />
                   <span>{previewActive ? 'Chiudi test camera' : 'Testa camera e microfono'}</span>
@@ -572,7 +601,7 @@ export default function MeetView({
               </div>
 
               {/* Center video preview OR clean launch hub */}
-              <div className="my-5 flex-1 flex flex-col items-center justify-center rounded-2xl bg-[#050506] border border-[#1E2026] overflow-hidden relative min-h-[290px]">
+              <div className="relative z-10 my-5 flex-1 flex flex-col items-center justify-center rounded-2xl bg-[#050506]/95 border border-[#1E2026] overflow-hidden min-h-[280px]">
                 {previewActive ? (
                   <>
                     <video
@@ -662,7 +691,7 @@ export default function MeetView({
               </div>
 
               {/* Transparent Google Security Policy Explanation */}
-              <div className="flex items-start gap-2.5 bg-[#050506] border border-[#1E2026] rounded-xl px-4 py-3 text-xs text-[#9A9DA6] leading-relaxed">
+              <div className="relative z-10 flex items-start gap-2.5 bg-[#050506]/95 border border-[#1E2026] rounded-xl px-4 py-3 text-xs text-[#9A9DA6] leading-relaxed">
                 <Info className="w-4 h-4 text-[#FF6B2B] shrink-0 mt-0.5" />
                 <p>
                   <strong className="text-white">Solo ecosistema Google:</strong> per sicurezza
@@ -707,7 +736,7 @@ export default function MeetView({
                             <span className="tabular-nums">{msg.timestamp}</span>
                           </div>
                           <div
-                            className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[88%] ${
+                            className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[88%] break-words ${
                               isMine
                                 ? 'bg-[#1A120E] border border-[#FF6B2B]/40 text-white'
                                 : 'bg-[#141518] border border-[#222429] text-[#E5E7EB]'

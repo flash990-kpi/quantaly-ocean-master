@@ -13,7 +13,10 @@ import {
 } from '@/lib/firebase';
 import { derivePermanentUserCode } from '@/lib/cryptoE2E';
 import { userService } from '@/services/userService';
+import Link from 'next/link';
 import { APP_LOGO_PATH, DEFAULT_NEURO_SETTINGS, DEFAULT_SCHOOL_NAME } from '@/config/defaults';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import type { UserProfile, UserRole } from '@/types';
 import { Mail, Lock, User, School, AlertCircle, ArrowRight } from 'lucide-react';
 
@@ -186,24 +189,28 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
   return (
     <div className="min-h-screen bg-[#000000] text-white grid grid-cols-1 lg:grid-cols-12">
       {/* Left Brand Editorial Panel */}
-      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between p-12 xl:p-16 border-r border-[#1E2026] bg-[#050506] ambient-copper">
-        <div className="flex items-center gap-3.5">
-          <img
-            src={APP_LOGO_PATH}
-            alt="Quantaly"
-            className="w-10 h-10 rounded-xl object-cover border border-[#222429]"
-          />
-          <div>
-            <span className="font-display text-lg font-bold tracking-tight text-white block leading-none">
-              Quantaly
-            </span>
-            <span className="text-xs text-[#9A9DA6] mt-1 block">
-              Piattaforma EdTech Adattiva
-            </span>
+      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden flex-col justify-between p-12 xl:p-16 border-r border-[#1E2026] bg-[#050506] ambient-copper">
+        <AuroraBackdrop variant="hero" />
+        <div className="relative z-10 flex items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={APP_LOGO_PATH}
+              alt="Quantaly"
+              className="w-10 h-10 rounded-xl object-cover border border-[#222429]"
+            />
+            <div>
+              <span className="font-display text-lg font-bold tracking-tight text-white block leading-none">
+                Quantaly
+              </span>
+              <span className="text-xs text-[#9A9DA6] mt-1 block">
+                Piattaforma EdTech Adattiva
+              </span>
+            </div>
           </div>
+          <PwaInstallButton />
         </div>
 
-        <div className="max-w-xl space-y-6">
+        <div className="relative z-10 max-w-xl space-y-6">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#FF6B2B]">
             Ecosistema Google Workspace · Crittografia E2EE · Inclusione BES/DSA
           </p>
@@ -238,24 +245,32 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           </div>
         </div>
 
-        <p className="text-xs text-[#6B6E77]">
-          Quantaly EdTech · Accessibilità BES/DSA integrata · Autenticazione Firebase & Google
-        </p>
+        <div className="relative z-10 flex items-center justify-between gap-4 text-xs text-[#6B6E77]">
+          <span>Quantaly EdTech · Accessibilità BES/DSA integrata · Firebase & Google</span>
+          <Link href="/privacy" className="text-[#9A9DA6] hover:text-white transition-colors">
+            Privacy & Cookie Policy
+          </Link>
+        </div>
       </div>
 
       {/* Right Authentication Panel */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center items-center px-6 py-10 sm:px-12 bg-[#000000]">
-        <div className="w-full max-w-md space-y-8">
-          <div className="flex items-center gap-3 lg:hidden">
-            <img
-              src={APP_LOGO_PATH}
-              alt="Quantaly"
-              className="w-10 h-10 rounded-xl object-cover border border-[#222429]"
-            />
-            <div>
-              <h1 className="font-display text-xl font-bold text-white leading-none">Quantaly</h1>
-              <p className="text-xs text-[#9A9DA6] mt-1">Piattaforma EdTech Adattiva</p>
+      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center items-center px-5 py-8 sm:px-12 bg-[#000000]">
+        <div className="w-full max-w-md space-y-7">
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={APP_LOGO_PATH}
+                alt="Quantaly"
+                className="w-10 h-10 rounded-xl object-cover border border-[#222429] flex-shrink-0"
+              />
+              <div className="min-w-0">
+                <h1 className="font-display text-xl font-bold text-white leading-none truncate">
+                  Quantaly
+                </h1>
+                <p className="text-xs text-[#9A9DA6] mt-1 truncate">Piattaforma EdTech Adattiva</p>
+              </div>
             </div>
+            <PwaInstallButton compact />
           </div>
 
           <div className="space-y-1.5">
@@ -281,7 +296,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-60"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-60"
           >
             <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -360,7 +375,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-[#CBD5E1]">Istituto</label>
                     <div className="relative">
@@ -425,7 +440,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <span>
                 {loading
@@ -438,15 +453,23 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             </button>
           </form>
 
-          <div className="pt-3 border-t border-[#1E2026] flex items-center justify-between text-xs">
-            <span className="text-[#6B6E77]">Vuoi esplorare senza account?</span>
-            <button
-              type="button"
-              onClick={handleDemoAccess}
-              className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold transition-colors"
-            >
-              Apri modalità ospite
-            </button>
+          <div className="pt-3 border-t border-[#1E2026] space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#6B6E77]">Vuoi esplorare senza account?</span>
+              <button
+                type="button"
+                onClick={handleDemoAccess}
+                className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold transition-colors"
+              >
+                Apri modalità ospite
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B6E77]">
+              <span>Informativa GDPR e gestione cookie</span>
+              <Link href="/privacy" className="text-[#9A9DA6] hover:text-white underline">
+                Privacy & Cookie Policy
+              </Link>
+            </div>
           </div>
         </div>
       </div>

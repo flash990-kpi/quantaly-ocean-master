@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import SidebarNav from '@/components/layout/SidebarNav';
 import AppHeader from '@/components/layout/AppHeader';
+import MobileBottomNav from '@/components/layout/MobileBottomNav';
 import DashboardView from '@/components/features/dashboard/DashboardView';
 import WorkspaceView from '@/components/features/workspace/WorkspaceView';
 import MeetView from '@/components/features/meet/MeetView';
@@ -15,7 +16,9 @@ import MarketplaceView from '@/components/features/marketplace/MarketplaceView';
 import QuizzesView from '@/components/features/quizzes/QuizzesView';
 import AwardsView from '@/components/features/awards/AwardsView';
 import ProfileSettings from '@/components/features/profile/ProfileSettings';
+import LegalPolicyView from '@/components/features/legal/LegalPolicyView';
 import UserSearchModal from '@/components/modals/UserSearchModal';
+import { extractAuroraConfig, saveLocalAuroraConfig } from '@/components/ui/AuroraBackdrop';
 import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
 import type {
   AppTabId,
@@ -26,7 +29,6 @@ import type {
   TokenTransaction,
   UserProfile,
 } from '@/types';
-import { X } from 'lucide-react';
 
 interface AppShellProps {
   user: UserProfile;
@@ -48,8 +50,6 @@ interface AppShellProps {
   onLogout: () => void;
   showSearchModal: boolean;
   setShowSearchModal: (open: boolean) => void;
-  showIosPwaNotice: boolean;
-  setShowIosPwaNotice: (open: boolean) => void;
 }
 
 const IRLEN_OVERLAY_COLORS: Record<IrlenOverlayMode, string> = {
@@ -80,8 +80,6 @@ export default function AppShell({
   onLogout,
   showSearchModal,
   setShowSearchModal,
-  showIosPwaNotice,
-  setShowIosPwaNotice,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rulerY, setRulerY] = useState<number>(280);
@@ -90,6 +88,34 @@ export default function AppShell({
     ...DEFAULT_NEURO_SETTINGS,
     ...(user.neuroSettings || {}),
   };
+
+  // Sync user's Aurora Borealis settings into live AuroraBackdrop components
+  const auroraEnabled = neuro.auroraEnabled;
+  const auroraPrimaryColor = neuro.auroraPrimaryColor;
+  const auroraSecondaryColor = neuro.auroraSecondaryColor;
+  const auroraScale = neuro.auroraScale;
+  const auroraIntensity = neuro.auroraIntensity;
+  const reducedMotion = neuro.reducedMotion;
+
+  useEffect(() => {
+    saveLocalAuroraConfig(
+      extractAuroraConfig({
+        auroraEnabled,
+        auroraPrimaryColor,
+        auroraSecondaryColor,
+        auroraScale,
+        auroraIntensity,
+        reducedMotion,
+      })
+    );
+  }, [
+    auroraEnabled,
+    auroraPrimaryColor,
+    auroraSecondaryColor,
+    auroraScale,
+    auroraIntensity,
+    reducedMotion,
+  ]);
 
   // Live cursor-following Reading Ruler for BES/DSA focus masking
   useEffect(() => {
@@ -168,24 +194,7 @@ export default function AppShell({
           onOpenMarketplaceLedger={() => setActiveTab('marketplace')}
         />
 
-        {showIosPwaNotice && (
-          <div className="bg-[#0D0E10] border-b border-[#1E2026] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-4 text-xs text-[#CBD5E1]">
-            <span>
-              Installa Quantaly sulla schermata Home dal menu Condividi di Safari per aprire
-              l’app a schermo intero.
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowIosPwaNotice(false)}
-              className="text-[#9A9DA6] hover:text-white p-1 transition-colors"
-              aria-label="Chiudi avviso"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8">
           {activeTab === 'dashboard' && (
             <DashboardView
               user={user}
@@ -268,10 +277,20 @@ export default function AppShell({
               user={user}
               onUpdateUser={onUpdateUser}
               onLogout={onLogout}
+              onOpenLegal={() => setActiveTab('legal')}
             />
           )}
+
+          {activeTab === 'legal' && <LegalPolicyView user={user} />}
         </main>
       </div>
+
+      {/* Smartphone Thumb-Zone Bottom Navigation (< lg) */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+      />
 
       {/* Irlen Visual Stress Color Overlay (non-blocking) */}
       {neuro.colorOverlay && neuro.colorOverlay !== 'none' && (

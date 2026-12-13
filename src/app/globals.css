@@ -1,9 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@600;700;800&family=Lexend:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
+    --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-lexend: 'Lexend', 'Plus Jakarta Sans', sans-serif;
+    --font-atkinson: 'Atkinson Hyperlegible', 'Plus Jakarta Sans', sans-serif;
     --background: 0 0% 0%;
     --foreground: 0 0% 100%;
     --card: 220 10% 6%;
@@ -30,6 +36,12 @@
     --bes-letter-spacing: 0em;
     --bes-word-spacing: 0em;
     --bes-line-height: 1.55;
+
+    /* Live Customizable Calm Aurora Borealis Variables */
+    --aurora-primary: #FF6B2B;
+    --aurora-secondary: #38BDF8;
+    --aurora-scale: 1;
+    --aurora-intensity: 0.48;
   }
 
   * {
@@ -42,11 +54,13 @@
     font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display), var(--font-sans), sans-serif;
     letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 }
 
@@ -54,7 +68,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle warm obsidian-copper ambient lighting (LuxAlgo/Vela inspired palette) */
+/* Mobile Safe-Area Utilities for iOS Notch & Home Indicator */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Subtle warm obsidian-copper ambient lighting */
 .ambient-copper {
   background-image: radial-gradient(
     ellipse 60% 45% at 50% 0%,
@@ -62,6 +85,66 @@
     rgba(255, 107, 43, 0.03) 45%,
     transparent 75%
   );
+}
+
+/* =========================================================================
+   CALM LOCALIZED AURORA BOREALIS ANIMATIONS (GPU-COMPOSITED)
+   ========================================================================= */
+
+@keyframes quantaly-aurora-drift-a {
+  0%, 100% {
+    transform: translate3d(-6%, -8%, 0) scale(var(--aurora-scale, 1)) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) scale(calc(var(--aurora-scale, 1) * 1.07)) rotate(7deg);
+    opacity: 1;
+  }
+}
+
+@keyframes quantaly-aurora-drift-b {
+  0%, 100% {
+    transform: translate3d(7%, 5%, 0) scale(calc(var(--aurora-scale, 1) * 1.04)) rotate(0deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(-7%, -6%, 0) scale(calc(var(--aurora-scale, 1) * 0.96)) rotate(-6deg);
+    opacity: 0.96;
+  }
+}
+
+@keyframes quantaly-aurora-veil {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scaleX(1);
+  }
+  50% {
+    transform: translate3d(4%, -4%, 0) scaleX(1.06);
+  }
+}
+
+.aurora-blob-a {
+  will-change: transform, opacity;
+  animation: quantaly-aurora-drift-a 24s ease-in-out infinite;
+}
+
+.aurora-blob-b {
+  will-change: transform, opacity;
+  animation: quantaly-aurora-drift-b 30s ease-in-out infinite;
+}
+
+.aurora-veil {
+  will-change: transform;
+  animation: quantaly-aurora-veil 36s ease-in-out infinite;
+}
+
+.reduced-motion-mode .aurora-backdrop-root {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-backdrop-root {
+    display: none !important;
+  }
 }
 
 /* =========================================================================

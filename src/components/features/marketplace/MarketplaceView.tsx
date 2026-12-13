@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import type {
   MarketplaceItem,
   MarketplaceItemType,
@@ -204,8 +205,9 @@ export default function MarketplaceView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#1E2026]">
-        <div>
+      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <AuroraBackdrop variant="header" />
+        <div className="relative z-10 min-w-0">
           <h2 className="font-display text-2xl font-bold text-white">
             Marketplace & Economia $QNT
           </h2>
@@ -218,7 +220,7 @@ export default function MarketplaceView({
         <button
           type="button"
           onClick={() => setShowPublishModal(true)}
-          className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors self-start md:self-auto"
+          className="relative z-10 min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors self-start md:self-auto"
         >
           <Upload className="w-4 h-4" />
           <span>Pubblica appunti (+50 $QNT)</span>
@@ -252,7 +254,7 @@ export default function MarketplaceView({
 
       {/* Sub-navigation Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1E2026]">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-5 overflow-x-auto no-scrollbar whitespace-nowrap">
           {[
             { id: 'catalog', label: `Catalogo (${items.length})` },
             { id: 'library', label: `Sbloccati (${purchasedIds.length})` },
@@ -262,7 +264,7 @@ export default function MarketplaceView({
               key={tab.id}
               type="button"
               onClick={() => setViewMode(tab.id as 'catalog' | 'library' | 'ledger')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition-colors tabular-nums ${
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors tabular-nums flex-shrink-0 ${
                 viewMode === tab.id
                   ? 'border-[#FF6B2B] text-white'
                   : 'border-transparent text-[#6B6E77] hover:text-[#CBD5E1]'
@@ -274,15 +276,15 @@ export default function MarketplaceView({
         </div>
 
         {viewMode !== 'ledger' && (
-          <div className="flex items-center gap-2 pb-2 sm:pb-3">
-            <div className="relative">
+          <div className="flex items-center gap-2 pb-2 sm:pb-3 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-[#6B6E77] absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cerca titolo o materia..."
-                className="bg-[#0D0E10] border border-[#222429] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] w-52"
+                className="bg-[#0D0E10] border border-[#222429] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] w-full sm:w-52"
               />
             </div>
             <select
@@ -514,7 +516,7 @@ export default function MarketplaceView({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[#CBD5E1]">Materia</label>
                 <select

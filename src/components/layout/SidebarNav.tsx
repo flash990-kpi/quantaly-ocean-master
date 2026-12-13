@@ -44,7 +44,7 @@ export default function SidebarNav({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-[#050506] border-r border-[#1E2026] w-[256px]">
+    <div className="flex flex-col h-full bg-[#050506] border-r border-[#1E2026] w-[256px] pt-safe pb-safe">
       {/* Brand Lockup */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#1E2026] flex-shrink-0">
         <button
@@ -70,7 +70,7 @@ export default function SidebarNav({
         <button
           type="button"
           onClick={onCloseMobile}
-          className="lg:hidden p-1.5 rounded-md text-[#9A9DA6] hover:text-white hover:bg-[#141518] transition-colors"
+          className="lg:hidden min-h-[38px] min-w-[38px] p-1.5 rounded-md text-[#9A9DA6] hover:text-white hover:bg-[#141518] flex items-center justify-center transition-colors"
           aria-label="Chiudi menu"
         >
           <X className="w-4 h-4" />
@@ -97,7 +97,7 @@ export default function SidebarNav({
                     key={item.id}
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-sm font-medium transition-colors ${
+                    className={`w-full min-h-[40px] flex items-center gap-3 px-2.5 py-2 rounded-xl text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-[#141518] text-white border border-[#262930]'
                         : 'text-[#9A9DA6] hover:text-white hover:bg-[#0D0E10] border border-transparent'

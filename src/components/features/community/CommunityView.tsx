@@ -323,7 +323,7 @@ export default function CommunityView({
         </aside>
 
         {/* Right: Direct Moderated Chat */}
-        <section className="lg:col-span-8 bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col h-[580px]">
+        <section className="lg:col-span-8 bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col h-[70dvh] min-h-[440px] lg:h-[580px]">
           {!selectedPeer ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
               <p className="font-display text-base font-bold text-white">
@@ -372,7 +372,7 @@ export default function CommunityView({
                         className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                       >
                         <div
-                          className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[80%] ${
+                          className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[85%] break-words ${
                             isMine
                               ? 'bg-[#1A120E] border border-[#FF6B2B]/40 text-white'
                               : 'bg-[#141518] border border-[#222429] text-[#E5E7EB]'

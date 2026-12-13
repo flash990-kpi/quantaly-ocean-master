@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { awardsService, type WallDropResult } from '@/services/awardsService';
 import { useToast } from '@/context/ToastContext';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import type {
   AwardsLeaderboardEntry,
   AwardsRoom,
@@ -261,8 +262,9 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
         <div className="lg:col-span-8 space-y-6">
           {phase === 'lobby' && (
             <div className="space-y-6">
-              <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-5 ambient-copper">
-                <div className="flex items-start justify-between gap-4">
+              <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-5 ambient-copper">
+                <AuroraBackdrop variant="header" />
+                <div className="relative z-10 flex items-start justify-between gap-4">
                   <div>
                     <h3 className="font-display text-lg font-bold text-white">
                       {squadRoom
@@ -278,7 +280,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                 </div>
 
                 {squadRoom && (
-                  <div className="p-4 rounded-xl bg-[#050506] border border-[#1E2026] space-y-3">
+                  <div className="relative z-10 p-4 rounded-xl bg-[#050506]/95 border border-[#1E2026] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-[#9A9DA6]">
                         Membri in lobby ({squadRoom.members.length})
@@ -307,12 +309,12 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="relative z-10 flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => void startMatch()}
                     disabled={loadingPack}
-                    className="px-5 py-3 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+                    className="min-h-[44px] px-5 py-3 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
                   >
                     <Play className="w-4 h-4" />
                     <span>
@@ -328,7 +330,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                     <button
                       type="button"
                       onClick={() => setSquadRoom(null)}
-                      className="px-4 py-3 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
+                      className="min-h-[44px] px-4 py-3 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
                     >
                       Esci dalla squadra
                     </button>
@@ -480,14 +482,16 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                 </p>
               </div>
 
-              <div className="grid grid-cols-5 gap-2.5 pt-2">
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 pt-2">
                 {[150, 300, 500, 300, 150].map((val, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#050506] border border-[#222429] rounded-xl p-3 text-center space-y-1"
+                    className="bg-[#050506] border border-[#222429] rounded-xl p-2 sm:p-3 text-center space-y-1"
                   >
-                    <p className="text-[11px] text-[#6B6E77] tabular-nums">Slot {idx + 1}</p>
-                    <p className="font-display text-sm sm:text-base font-bold text-[#FF6B2B] tabular-nums">
+                    <p className="text-[10px] sm:text-[11px] text-[#6B6E77] tabular-nums">
+                      Slot {idx + 1}
+                    </p>
+                    <p className="font-display text-xs sm:text-base font-bold text-[#FF6B2B] tabular-nums">
                       +{val}
                     </p>
                   </div>
@@ -563,7 +567,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={() => void startMatch()}

@@ -20,6 +20,13 @@ export type IrlenOverlayMode =
   | 'calm-blue'
   | 'mint-green';
 
+export type AuroraPresetId =
+  | 'obsidian-copper'
+  | 'arctic-teal'
+  | 'midnight-violet'
+  | 'forest-calm'
+  | 'custom';
+
 export interface NeuroSettings {
   dyslexicFont: boolean;
   fontFamily?: AccessibleFontFamily;
@@ -40,6 +47,13 @@ export interface NeuroSettings {
   reducedMotion?: boolean;
   focusHighlight?: boolean;
   aiFontName?: string;
+  // Customizable calm Aurora Borealis controls
+  auroraEnabled?: boolean;
+  auroraPreset?: AuroraPresetId;
+  auroraPrimaryColor?: string;
+  auroraSecondaryColor?: string;
+  auroraScale?: number; // 60 to 160 (%)
+  auroraIntensity?: number; // 10 to 100 (%)
 }
 
 export interface UserProfile {
@@ -76,7 +90,50 @@ export type AppTabId =
   | 'marketplace'
   | 'quizzes'
   | 'awards'
-  | 'profile';
+  | 'profile'
+  | 'legal';
+
+export interface LegalPolicySection {
+  id: string;
+  heading: string;
+  body: string;
+}
+
+export interface CookieTableEntry {
+  id: string;
+  name: string;
+  category: 'Essenziali' | 'Preferenze BES/DSA' | 'Workspace & Media';
+  purpose: string;
+  duration: string;
+}
+
+export interface LegalPolicyDocument {
+  title: string;
+  version: string;
+  effectiveDate: string;
+  summary: string;
+  privacySections: LegalPolicySection[];
+  cookieSections: LegalPolicySection[];
+  cookieTable: CookieTableEntry[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface LegalAdminAuthConfig {
+  saltHex: string;
+  hashHex: string;
+  algorithm: 'scrypt';
+  authorizedEmails: string[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface CookieConsentPreferences {
+  essential: true;
+  preferences: boolean;
+  workspace: boolean;
+  consentedAt: string;
+}
 
 export interface EncryptedContact {
   uid: string;

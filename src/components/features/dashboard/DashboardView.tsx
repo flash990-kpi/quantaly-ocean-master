@@ -26,6 +26,7 @@ import { aiService } from '@/services/aiService';
 import { useToast } from '@/context/ToastContext';
 import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import type {
   AppTabId,
   UserProfile,
@@ -345,25 +346,26 @@ export default function DashboardView({
   return (
     <div className="space-y-6">
       {/* Header Welcome & Primary Actions */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#1E2026]">
-        <div>
+      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <AuroraBackdrop variant="header" />
+        <div className="relative z-10 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
             Console Google Workspace
           </p>
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
             Ciao, {user.displayName.split(' ')[0]}
           </h2>
-          <p className="text-sm text-[#9A9DA6] mt-1">
+          <p className="text-sm text-[#9A9DA6] mt-1 break-words">
             {user.schoolName} · Codice personale{' '}
             <span className="font-mono text-[#FF6B2B] font-semibold">{user.userCode}</span>
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="relative z-10 flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
             onClick={() => onNavigate('meet')}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
+            className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
           >
             <Video className="w-4 h-4" />
             <span>Aula Google Meet</span>
@@ -372,7 +374,7 @@ export default function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('chat')}
-            className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-white flex items-center gap-2 transition-colors"
+            className="min-h-[42px] px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-white flex items-center gap-2 transition-colors"
           >
             <Lock className="w-4 h-4 text-[#FF6B2B]" />
             <span>Chat E2EE</span>
@@ -383,7 +385,7 @@ export default function DashboardView({
               type="button"
               onClick={() => void loadWorkspaceData()}
               disabled={loading}
-              className="px-3.5 py-2.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-sm font-medium text-[#CBD5E1] flex items-center gap-2 transition-colors disabled:opacity-50"
+              className="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#050506]/80 hover:bg-[#141518] border border-[#222429] text-sm font-medium text-[#CBD5E1] flex items-center gap-2 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 text-[#FF6B2B] ${loading ? 'animate-spin' : ''}`} />
               <span>Aggiorna</span>
@@ -603,7 +605,7 @@ export default function DashboardView({
                 onChange={(e) => setNewEventTitle(e.target.value)}
                 className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="date"
                   required
