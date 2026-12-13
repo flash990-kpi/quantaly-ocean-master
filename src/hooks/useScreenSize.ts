@@ -14,27 +14,29 @@ export interface ScreenSizeState {
   orientation: 'portrait' | 'landscape';
   isTouch: boolean;
   density: LayoutDensity;
-  scale: number; // e.g. 100 for 100%
+  scale: number;
   paddingClass: string;
   gapClass: string;
   cardPaddingClass: string;
 }
 
-export function useScreenSize() {
-  const [screenInfo, setScreenInfo] = useState<ScreenSizeState>({
-    width: typeof window !== 'undefined' ? window.innerWidth : 1200,
-    height: typeof window !== 'undefined' ? window.innerHeight : 800,
-    breakpoint: 'lg',
-    deviceType: 'desktop',
-    orientation: 'landscape',
-    isTouch: false,
-    density: 'comfort',
-    scale: 100,
-    paddingClass: 'px-4 sm:px-6 lg:px-8',
-    gapClass: 'gap-4 sm:gap-6',
-    cardPaddingClass: 'p-4 sm:p-6',
-  });
+const INITIAL_SCREEN_STATE: ScreenSizeState = {
+  width: 1200,
+  height: 800,
+  breakpoint: 'lg',
+  deviceType: 'desktop',
+  orientation: 'landscape',
+  isTouch: false,
+  density: 'comfort',
+  scale: 100,
+  paddingClass: 'px-4 sm:px-6 lg:px-8',
+  gapClass: 'gap-4 sm:gap-6',
+  cardPaddingClass: 'p-4 sm:p-6',
+};
 
+export function useScreenSize() {
+  // Use deterministic initial values to avoid SSR/client hydration mismatch
+  const [screenInfo, setScreenInfo] = useState<ScreenSizeState>(INITIAL_SCREEN_STATE);
   const [userDensity, setUserDensity] = useState<LayoutDensity>('comfort');
   const [userScale, setUserScale] = useState<number>(100);
 
@@ -71,10 +73,9 @@ export function useScreenSize() {
         dev = 'ultrawide';
       }
 
-      const orient = w >= h ? 'landscape' : 'portrait';
+      const orient: 'portrait' | 'landscape' = w >= h ? 'landscape' : 'portrait';
       const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
-      // Dynamic padding & spacing classes to ensure nothing is crammed ("ciucciato")
       let pad = 'px-3 py-3 sm:px-6 sm:py-5 lg:px-8 lg:py-6';
       let gap = 'gap-3 sm:gap-5 lg:gap-6';
       let cardPad = 'p-3.5 sm:p-5 lg:p-6';

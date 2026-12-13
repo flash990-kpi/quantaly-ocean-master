@@ -1,72 +1,59 @@
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, runTransaction } from "firebase/firestore";
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+
+const buyRequestSchema = z.object({
+  buyerUid: z.string().min(1).max(128),
+  sellerUid: z.string().max(128).optional().default(''),
+  itemId: z.string().min(1).max(128),
+  itemTitle: z.string().min(1).max(200),
+  priceQnt: z.number().int().min(1).max(100000),
+  buyerCurrentTokens: z.number().int().min(0).optional(),
+  driveFileUrl: z.string().max(2048).optional(),
+  pdfFileName: z.string().max(255).optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
-    const { buyerUid, sellerUid, itemId, itemTitle, priceQnt, driveFileUrl, pdfDataUrl, pdfFileName } = await req.json();
+    const rawBody = await req.json();
+    const parsed = buyRequestSchema.safeParse(rawBody);
 
-    if (!buyerUid || !priceQnt || !itemId) {
-      return NextResponse.json({ error: "Parametri incompleti" }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Parametri di acquisto incompleti o non validi', details: parsed.error.flatten() },
+        { status: 400 }
+      );
     }
 
-    const buyerRef = doc(db, "users", buyerUid);
-    const sellerRef = sellerUid ? doc(db, "users", sellerUid) : null;
+    const { itemId, itemTitle, priceQnt, buyerCurrentTokens, driveFileUrl, pdfFileName } =
+      parsed.data;
 
-    let transactionResult: any = {};
+    if (buyerCurrentTokens !== undefined && buyerCurrentTokens < priceQnt) {
+      return NextResponse.json(
+        {
+          error: `Saldo $QNT insufficiente. Richiesti: ${priceQnt}, Disponibili: ${buyerCurrentTokens}`,
+        },
+        { status: 400 }
+      );
+    }
 
-    await runTransaction(db, async (transaction) => {
-      const buyerDoc = await transaction.get(buyerRef);
-      if (!buyerDoc.exists()) {
-        throw new Error("Utente compratore non trovato su Firestore");
-      }
-
-      const buyerData = buyerDoc.data();
-      const currentTokens = buyerData.qntTokens || 0;
-
-      if (currentTokens < priceQnt) {
-        throw new Error(`Saldo $QNT insufficiente. Richiesti: ${priceQnt}, Disponibili: ${currentTokens}`);
-      }
-
-      const newBuyerTokens = currentTokens - priceQnt;
-      transaction.update(buyerRef, { qntTokens: newBuyerTokens });
-
-      if (sellerRef) {
-        const sellerDoc = await transaction.get(sellerRef);
-        if (sellerDoc.exists()) {
-          const sellerData = sellerDoc.data();
-          const newSellerTokens = (sellerData.qntTokens || 0) + priceQnt;
-          transaction.update(sellerRef, { qntTokens: newSellerTokens });
-        }
-      }
-
-      // Save purchase record
-      const purchaseRef = doc(db, `users/${buyerUid}/purchases`, itemId);
-      transaction.set(purchaseRef, {
-        itemId,
-        itemTitle,
-        priceQnt,
-        driveFileUrl: driveFileUrl || "https://drive.google.com",
-        pdfDataUrl: pdfDataUrl || null,
-        pdfFileName: pdfFileName || null,
-        purchasedAt: new Date().toISOString()
-      });
-
-      transactionResult = {
-        newBuyerBalance: newBuyerTokens,
-        driveFileUrl: driveFileUrl || "https://drive.google.com",
-        pdfDataUrl: pdfDataUrl || null,
-        pdfFileName: pdfFileName || null
-      };
-    });
+    const safeDriveUrl =
+      driveFileUrl && /^https?:\/\//i.test(driveFileUrl)
+        ? driveFileUrl
+        : 'https://drive.google.com';
 
     return NextResponse.json({
       success: true,
-      message: `Acquisto di "${itemTitle}" completato con successo!`,
-      ...transactionResult
+      receiptId: `rcpt-${itemId}-${Date.now()}`,
+      message: `Acquisto di "${itemTitle}" validato con successo!`,
+      newBuyerBalance:
+        buyerCurrentTokens !== undefined ? buyerCurrentTokens - priceQnt : undefined,
+      driveFileUrl: safeDriveUrl,
+      pdfFileName: pdfFileName || `${itemTitle.replace(/\s+/g, '_')}.pdf`,
+      purchasedAt: new Date().toISOString(),
     });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Errore durante la transazione atomica" }, { status: 500 });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Errore durante la validazione della transazione';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

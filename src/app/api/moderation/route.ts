@@ -1,37 +1,51 @@
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { collection, addDoc, doc, setDoc } from "firebase/firestore";
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+
+const moderationSchema = z.object({
+  senderUid: z.string().min(1).max(128),
+  recipientUid: z.string().min(1).max(128).optional().default('global'),
+  text: z.string().min(1, 'Messaggio vuoto').max(2000, 'Messaggio troppo lungo'),
+  encryptedPayload: z.string().max(4000).optional(),
+});
+
+const LOCAL_TOXICITY_REGEX =
+  /\b(bullismo|insulto|inappropriato|offensivo|idiota|stupido|cretino|scemo|odio)\b/i;
 
 export async function POST(req: NextRequest) {
   try {
-    const { senderUid, recipientUid, text, encryptedPayload } = await req.json();
+    const rawBody = await req.json();
+    const parsed = moderationSchema.safeParse(rawBody);
 
-    if (!text || !senderUid) {
-      return NextResponse.json({ error: "Dati mancanti" }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Dati messaggio non validi', details: parsed.error.flatten() },
+        { status: 400 }
+      );
     }
 
-    const nvidiaApiKey = process.env.NVIDIA_API_KEY || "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";
+    const { senderUid, recipientUid, text, encryptedPayload } = parsed.data;
+    const nvidiaApiKey = process.env.NVIDIA_API_KEY;
 
     let isToxic = false;
-    let reason = "";
+    let reason = '';
 
-    // Fast HITL AI Toxicity check using DeepSeek
     if (nvidiaApiKey) {
       try {
-        const aiRes = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-          method: "POST",
+        const aiRes = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+          method: 'POST',
           headers: {
-            "Content-Type": "application/json",
+            'Content-Type': 'application/json',
             Authorization: `Bearer ${nvidiaApiKey}`,
           },
           body: JSON.stringify({
-            model: "deepseek-ai/deepseek-v4-pro",
+            model: 'deepseek-ai/deepseek-v4-pro',
             messages: [
               {
-                role: "system",
-                content: "Sei il filtro di moderazione Zero-Trust HITL per la piattaforma Quantaly. Valuta se il testo contiene cyberbullismo, insulti o contenuti inappropriati per la scuola. Rispondi TASSATIVAMENTE solo in formato JSON: {\"isToxic\": true/false, \"reason\": \"motivo\"}"
+                role: 'system',
+                content:
+                  'Sei il filtro di moderazione HITL per la piattaforma scolastica Quantaly. Valuta se il testo contiene cyberbullismo, insulti o contenuti inappropriati. Rispondi TASSATIVAMENTE solo in JSON valido: {"isToxic": true/false, "reason": "motivo"}',
               },
-              { role: "user", content: text }
+              { role: 'user', content: text },
             ],
             temperature: 0.1,
             max_tokens: 256,
@@ -40,46 +54,45 @@ export async function POST(req: NextRequest) {
 
         if (aiRes.ok) {
           const aiData = await aiRes.json();
-          const raw = aiData?.choices?.[0]?.message?.content || "";
-          const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
-          if (parsed.isToxic !== undefined) {
-            isToxic = parsed.isToxic;
-            reason = parsed.reason || "";
+          const raw = aiData?.choices?.[0]?.message?.content || '';
+          const parsedAi = JSON.parse(raw.replace(/```json|```/g, '').trim());
+          if (typeof parsedAi.isToxic === 'boolean') {
+            isToxic = parsedAi.isToxic;
+            reason = typeof parsedAi.reason === 'string' ? parsedAi.reason : '';
           }
         }
-      } catch (err) {
-        // Fallback local security check
-        isToxic = /bullismo|insulto|inappropriato|offensive/i.test(text);
+      } catch {
+        isToxic = LOCAL_TOXICITY_REGEX.test(text);
       }
     } else {
-      isToxic = /bullismo|insulto|inappropriato|offensive/i.test(text);
+      isToxic = LOCAL_TOXICITY_REGEX.test(text);
     }
 
-    const status = isToxic ? "pending_hitl_moderator" : "published";
+    const status = isToxic ? 'pending_hitl_moderator' : 'published';
+    const flaggedReason =
+      reason || (isToxic ? 'Rilevato linguaggio non idoneo al contesto scolastico' : '');
+    const encodedPayload =
+      encryptedPayload || `B64-PAYLOAD-${Buffer.from(text, 'utf8').toString('base64')}`;
 
     const messageData = {
       senderUid,
-      recipientUid: recipientUid || "global",
-      text: isToxic ? "[MESSAGGIO IN ATTESA DI APPROVAZIONE HITL MODERATORE]" : text,
-      originalText: text,
-      encryptedPayload: encryptedPayload || `AES-256-ENCRYPTED-${btoa(text)}`,
+      recipientUid,
+      text: isToxic ? '[MESSAGGIO IN ATTESA DI APPROVAZIONE HITL MODERATORE]' : text,
+      encryptedPayload: encodedPayload,
       status,
-      flaggedReason: reason || (isToxic ? "Rilevato linguaggio non idoneo al contesto scolastico" : ""),
-      timestamp: new Date().toISOString()
+      flaggedReason,
+      timestamp: new Date().toISOString(),
     };
 
-    // Save to Firestore chat collection
-    const chatRef = collection(db, "chat_messages");
-    const docRef = await addDoc(chatRef, messageData);
-
     return NextResponse.json({
-      id: docRef.id,
+      id: `msg-${Date.now()}`,
       status,
       isToxic,
-      message: messageData
+      flaggedReason,
+      message: messageData,
     });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Errore interno di moderazione';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
