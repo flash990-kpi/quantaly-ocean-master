@@ -13,9 +13,16 @@ import {
   SlidersHorizontal,
   RefreshCw,
   Eye,
+  Layers,
 } from 'lucide-react';
 import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
 import { useToast } from '@/context/ToastContext';
+import { getFirebaseAuthHeaders } from '@/lib/firebase';
+import {
+  createDeckFromGeneratedCards,
+  loadFlashcardDecks,
+  saveFlashcardDecks,
+} from '@/lib/flashcardsStore';
 import { syllabifyItalianWord } from '@/lib/italianSyllabifier';
 import { marketplaceService } from '@/services/marketplaceService';
 import type {
@@ -258,6 +265,7 @@ export default function BesPdfReaderModal({
     Boolean(vaultRecord?.extractedText || item.extractedText)
   );
   const [converting, setConverting] = useState(false);
+  const [generatingFlashcards, setGeneratingFlashcards] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activeSpeechCharIndex, setActiveSpeechCharIndex] = useState<number | null>(null);
 
@@ -481,6 +489,47 @@ export default function BesPdfReaderModal({
     }
   };
 
+  const handleGenerateFlashcards = async () => {
+    setGeneratingFlashcards(true);
+    try {
+      const authHeaders = user.isDemoUser ? {} : await getFirebaseAuthHeaders();
+      const res = await fetch('/api/ai/flashcards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({
+          title: item.title,
+          subject: item.subject,
+          sourceText: (extractedText || item.previewText || item.description).slice(0, 14_000),
+          pdfDataUrl: !extractedText && resolvedPdfDataUrl ? resolvedPdfDataUrl : undefined,
+          count: 8,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Impossibile generare Flashcard da questo documento.');
+      }
+      const newDeck = createDeckFromGeneratedCards({
+        title: data.deckTitle || item.title,
+        subject: data.subject || item.subject,
+        source: data.source || 'quantaly-flashcard-nlp-local',
+        aiNotice: data.aiNotice || '',
+        cards: data.cards || [],
+      });
+      const existing = loadFlashcardDecks(user.uid);
+      saveFlashcardDecks(user.uid, [newDeck, ...existing]);
+      toast({
+        title: 'Mazzo Flashcard AI salvato',
+        description: `${newDeck.cards.length} flashcard pronte in Hub Studio AI → Flashcard SM-2.`,
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Errore generazione Flashcard AI.';
+      toast({ title: 'Errore Flashcard AI', description: msg, variant: 'error' });
+    } finally {
+      setGeneratingFlashcards(false);
+    }
+  };
+
   const surface = READER_SURFACE_STYLES[liveNeuro.contrastMode || 'glow-dark'];
   const irlenBg = IRLEN_TINT_MAP[liveNeuro.colorOverlay || 'none'];
 
@@ -524,6 +573,20 @@ export default function BesPdfReaderModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleGenerateFlashcards()}
+              disabled={generatingFlashcards || extracting}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap"
+            >
+              {generatingFlashcards ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FF6B2B]" />
+              ) : (
+                <Layers className="w-3.5 h-3.5 text-[#FF6B2B]" />
+              )}
+              <span>{generatingFlashcards ? 'Creazione...' : 'Crea Flashcard AI'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => void handlePermanentConvert(false)}

@@ -4,11 +4,13 @@ import type {
   MarketplaceItem,
   NeuroSettings,
 } from '@/types';
+import { SEED_MARKETPLACE_ITEMS } from '@/data/seedMarketplaceCatalog';
 
 export const APP_LOGO_PATH = '/pwa-192.png';
 export const APP_VERSION = 'v3.1';
 export const DEFAULT_SCHOOL_NAME = 'ITT Informatico Marconi';
 export const PRIMARY_OWNER_EMAIL = 'quantalyarchitect@gmail.com';
+export const PUBLIC_PRIVACY_EMAIL = 'privacy@quantaly.it';
 
 export interface AuroraPresetDefinition {
   id: Exclude<AuroraPresetId, 'custom'>;
@@ -103,8 +105,8 @@ export const DEFAULT_LEGAL_POLICY: LegalPolicyDocument = {
     },
     {
       id: 'p-4',
-      heading: '4. Trasparenza IA, Redazione PII e Sorveglianza Umana (EU AI Act, Omnibus 2026/1744, L. 132/2025, MIM 2025 & AgID 2026)',
-      body: 'Le funzioni assistite da IA (scomposizione compiti, sintesi trascrizioni, tutoraggio socratico, moderazione di secondo livello) operano esclusivamente come supporto didattico non valutativo con supervisione umana obbligatoria (Human-in-the-Loop, Art. 14 AI Act e Par. 3.1 MIM 2025). Quantaly non effettua mai riconoscimento di emozioni in aula (pratica vietata ex Art. 5(1)(f) AI Act) né valutazioni scolastiche automatizzate (Art. 22 GDPR e All. III punto 3 AI Act). Prima di qualsiasi invocazione a modelli esterni, il server esegue una redazione deterministica automatica dei dati personali (email, codici fiscali, telefoni, IBAN, indirizzi, nomi auto-dichiarati). Ogni output IA espone marcatura visibile e metadati machine-readable ai sensi dell’Art. 50(1)(2)(5) Reg. UE 2024/1689.',
+      heading: '4. Trasparenza IA, Vision senza Biometria, Flashcard SM-2 e Sorveglianza Umana (EU AI Act, Omnibus 2026/1744, L. 132/2025, MIM 2025 & AgID 2026)',
+      body: 'Le funzioni assistite da IA (scomposizione compiti, sintesi trascrizioni, tutoraggio socratico da testo o fotografia di esercizi, generazione di flashcard di ripasso attivo SM-2 e moderazione di secondo livello) operano esclusivamente come supporto didattico non valutativo con supervisione umana obbligatoria (Human-in-the-Loop, Art. 14 AI Act e Par. 3.1 MIM 2025). Quantaly non effettua mai riconoscimento di emozioni, volti o categorie biometriche in aula (pratica vietata ex Art. 5(1)(f) AI Act), rimuove localmente i metadati EXIF/GPS prima dell’elaborazione stateless in RAM di foto di quaderni/esercizi e non esegue valutazioni scolastiche automatizzate (Art. 22 GDPR e All. III punto 3 AI Act: i mazzi flashcard SM-2 sono strettamente locali per autovalutazione personale). Prima di qualsiasi invocazione a modelli esterni, il server esegue una redazione deterministica automatica dei dati personali (email, codici fiscali, telefoni, IBAN, indirizzi, nomi auto-dichiarati) e verifica i calcoli con motore deterministico (mathVerifier.ts). Ogni output IA espone marcatura visibile e metadati machine-readable ai sensi dell’Art. 50(1)(2)(5) Reg. UE 2024/1689.',
     },
     {
       id: 'p-5',
@@ -176,6 +178,13 @@ export const DEFAULT_LEGAL_POLICY: LegalPolicyDocument = {
       duration: 'Gestito dal Service Worker (svuotabile)',
     },
     {
+      id: 'c-flashcards',
+      name: 'quantaly_flashcards_v1_{uid} (localStorage)',
+      category: 'Essenziali',
+      purpose: 'Conserva localmente sul dispositivo i mazzi di Flashcard AI e gli intervalli personali di ripasso SM-2 (autovalutazione non valutativa, mai trasmessa ai docenti).',
+      duration: 'Persistente sul dispositivo (cancellabile in ogni momento)',
+    },
+    {
       id: 'c-bes',
       name: 'quantaly_aurora_prefs & Preferenze Visive (localStorage)',
       category: 'Preferenze BES/DSA',
@@ -191,40 +200,7 @@ export const DEFAULT_LEGAL_POLICY: LegalPolicyDocument = {
     },
   ],
   updatedAt: '2026-12-13T00:00:00.000Z',
-  updatedBy: PRIMARY_OWNER_EMAIL,
+  updatedBy: PUBLIC_PRIVACY_EMAIL,
 };
 
-export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
-  {
-    id: 'mp-1',
-    title: 'Mappa Concettuale Fisica Quantistica & Dualismo',
-    author: 'Prof. L. Lombardo',
-    authorUid: 'teacher-1',
-    school: 'ITT Marconi',
-    subject: 'Fisica',
-    priceQnt: 50,
-    rating: 4.9,
-    reviewsCount: 18,
-    description: 'Mappa concettuale ad alta leggibilità con font OpenDyslexic integrato.',
-    type: 'mindmap',
-    previewText: 'Concetti chiave: Fotoni, Equazione di Schrödinger, Principio di Indeterminazione.',
-    pdfFileSize: '2.4 MB',
-    verifiedByPeer: true,
-  },
-  {
-    id: 'mp-2',
-    title: 'Template Studio Google Drive & Note Sincronizzate',
-    author: 'Marco Rossi',
-    authorUid: 'student-1',
-    school: 'Liceo Scientifico Galileo',
-    subject: 'Informatica',
-    priceQnt: 80,
-    rating: 5.0,
-    reviewsCount: 24,
-    description: 'Template di appunti ottimizzati per la sintesi vocale e scomposizione compiti.',
-    type: 'notes',
-    previewText: 'Struttura a moduli con pause forzate di 30s per il bilanciamento cognitivo.',
-    pdfFileSize: '1.8 MB',
-    verifiedByPeer: true,
-  },
-];
+export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = SEED_MARKETPLACE_ITEMS;

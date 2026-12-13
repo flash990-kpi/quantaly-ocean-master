@@ -41,8 +41,9 @@ La vita scolastica moderna è spesso frammentata in decine di strumenti scollega
 - **Motore di Accessibilità Adattiva BES/DSA & Neuro-Semantic Reflow**: sillabazione algoritmica italiana bicolore, lettura Karaoke sincronizzata parola per parola (TTS), lettere speculari `b/d/p/q`, Bionic Reading e **riconversione definitiva istantanea dei PDF sbloccati nel Vault offline (IndexedDB)** secondo il proprio profilo BES/DSA.
 - **Atmosfera visiva rilassante con animazioni Aurora Boreale personalizzabili**, progettata per ridurre lo stress visivo e rendere lo studio piacevole, sempre disattivabile con un tocco.
 - **Messaggistica privata Zero-Trust E2EE v3**, con chiavi hardware/browser non estraibili, segretezza effimera per messaggio e **Codice Utente Permanente ad alta sicurezza** (`QNT-XXXX-XXXX`).
-- **Tutor AI Socratico con verificatore matematico deterministico** che guida lo studente al ragionamento senza mai fornire calcoli sbagliati.
-- **Economia didattica premiale (`$QNT`) & Quantaly Awards certificati lato server**, con anti-cheat anti-replay e anti-duplicazione appunti.
+- **Tutor AI Socratico da Testo o Foto Esercizio + Verificatore Matematico Deterministico**: fotografa un esercizio dal quaderno o dalla lavagna (con rimozione automatica dei metadati EXIF/GPS sul dispositivo e zero salvataggio immagini) per ricevere passi guidati senza scorciatoie e calcoli verificati deterministicamente.
+- **PDF / Appunti → Flashcard AI con Spaced Repetition (SM-2)**: trasforma istantaneamente qualsiasi PDF, documento Google Drive o appunto sbloccato nel Marketplace in mazzi di flashcard interattive compatibili con sintesi vocale e tipografia BES/DSA, salvati localmente solo per il tuo studio personale.
+- **Marketplace Popolato con 60 Pacchetti Superiori Pronti & Zero Paywall Predatorio (`$QNT`)**: nessun abbonamento mensile da 10–16 €; parti subito con 60 pacchetti pronti (Matematica, Fisica, Informatica, Storia, Inglese, Chimica, Letteratura), risorse gratuite e un'economia meritocratica dove guadagni crediti `$QNT` studiando, completando quiz e condividendo appunti.
 - **Tecnologia PWA (Progressive Web App) di fascia alta** installabile su iPhone, iPad, Android, Windows e macOS, con aggiornamento discreto che non interrompe mai il lavoro in corso.
 - **Conformità MIUR & DPIA GDPR 1-Click**, con Codice Meccanografico scolastico, pagina Privacy & Cookie pubblica e generazione automatica del PDF **DPIA Art. 35 & Registro Trattamenti Art. 30** per il Dirigente Scolastico e il DPO.
 
@@ -102,14 +103,11 @@ La schermata iniziale che offre a colpo d'occhio tutta la giornata scolastica:
 
 ---
 
-### 5.2 Hub Studio & Google Workspace
-Il centro operativo che unisce gli strumenti Google di tutti i giorni in una sola vista ordinata:
-- **Google Classroom**: visualizzazione dei propri corsi attivi, elenco dei compiti assegnati (`CourseWork`) e creazione di nuovi corsi direttamente dall'interfaccia.
-- **Google Drive**: elenco dei file recenti con apertura rapida sul proprio Drive.
-- **Google Docs**: creazione istantanea di un nuovo documento Google già pronto con contenuto iniziale e apertura diretta nell'editor Google.
-- **Google Tasks**: gestione completa delle liste di attività (creazione, spunta completamento, eliminazione) sincronizzata in tempo reale con Google.
-- **Gmail**: consultazione rapida della posta recente e invio di email direttamente dall'hub scolastico.
-- **Google Slides & Presentazioni**: collegamento diretto all'ecosistema presentazioni per progetti e tesine.
+### 5.2 Hub Studio AI, Google Workspace, Foto Socratica & Flashcard SM-2
+Il centro operativo di studio che unisce Google Workspace e gli strumenti di apprendimento attivo AI:
+- **Lettore & Google Drive BES/DSA**: apri documenti da Google Drive / Google Docs con Bionic Reading, lettere speculari `b/d/p/q`, sintesi vocale italiana e salvataggio su Google Docs.
+- **Foto Esercizio → Tutor Socratico AI**: scatta o carica una foto del quaderno/lavagna (i metadati EXIF/GPS vengono rimossi direttamente sul telefono prima dell'invio; l'immagine non viene mai salvata e il sistema blocca volti/biometria ai sensi dell'Art. 5(1)(f) AI Act). Il Tutor scompone l'esercizio passo dopo passo, verifica i calcoli con motore matematico deterministico e propone domande guida per farti capire il metodo.
+- **PDF / Testo → Flashcard AI con Spaced Repetition (SM-2)**: carica un PDF, incolla i tuoi appunti o importa un Google Doc per generare mazzi interattivi di ripasso attivo con algoritmo SM-2 (*Da ripassare*, *Difficile*, *Buono*, *Padronanza*), lettura vocale italiana e salvataggio locale privato (autovalutazione personale non valutativa, mai usata per voti scolastici).
 - **Banner di collegamento guidato**: se l'utente ha effettuato l'accesso solo con email/password o desidera rinnovare i permessi Google, un banner dedicato consente di collegare l'account Google in un clic.
 
 ---
@@ -199,13 +197,12 @@ Un vero centro di controllo del benessere visivo e cognitivo, diviso in due gran
 
 ---
 
-### 5.9 Marketplace Appunti & Economia `$QNT`
-Un'economia virtuosa tra studenti basata sui punti didattici **`$QNT`** (non valuta reale, ma crediti di merito guadagnati studiando e aiutando gli altri):
+### 5.9 Marketplace Appunti (60 Pacchetti Pronti) & Economia Meritocratica `$QNT`
+Un'economia virtuosa tra studenti basata sui punti didattici **`$QNT`** — **senza abbonamenti mensili a pagamento né paywall predatori**:
 
-- **Catalogo Appunti e Materiali**: filtri per materia e ricerca tra appunti, formulari, riassunti e guide condivise dagli studenti.
-- **Pubblicazione con Ricompensa (`+50 $QNT`)**: ogni studente può pubblicare i propri appunti inserendo titolo, materia, formato, prezzo in `$QNT`, contenuto testuale e **allegato PDF** (con caricamento guidato e lettura integrata).
-- **Sblocco Sicuro e Istantaneo**: quando uno studente sblocca un appunto, la transazione verifica automaticamente il saldo reale, impedisce doppi addebiti e aggiunge subito la risorsa alla sezione **"Sbloccati"**.
-- **Lettore Integrato & Download PDF**: ogni risorsa sbloccata può essere letta direttamente dentro Quantaly o scaricata come file PDF sul proprio dispositivo.
+- **Catalogo Launch con 60 Pacchetti Superiori Pronti**: fin dal primo accesso trovi **60 risorse didattiche curate e originali** su **Matematica (12), Fisica (10), Informatica (10), Storia (10), Inglese (8), Chimica (5) e Letteratura (5)**, inclusi pacchetti gratuiti (`0 $QNT`) per ogni materia, filtri per materia/formato/gratuiti e ricerca istantanea.
+- **Pubblicazione con Ricompensa (`+50 $QNT`)**: ogni studente può pubblicare i propri appunti inserendo titolo, materia, formato, prezzo in `$QNT`, contenuto testuale e **allegato PDF** (con controllo anti-duplicati SHA-256).
+- **Sblocco Sicuro, Lettore BES/DSA & Flashcard 1-Click**: ogni risorsa sbloccata entra nel **Vault Personale** dove puoi leggerla con sillabazione bicolore, Bionic Reading, filtri Irlen e Karaoke TTS, riconvertirla in **PDF A4 definitivo BES/DSA** oppure generare subito un **mazzo Flashcard AI (SM-2)** con un clic.
 - **Registro Punti (`Ledger $QNT`)**: cronologia trasparente e immutabile di tutti i crediti guadagnati (pubblicazioni, quiz, Awards) e spesi (sblocco appunti).
 
 ---

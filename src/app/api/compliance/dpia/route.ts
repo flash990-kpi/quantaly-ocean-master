@@ -176,15 +176,19 @@ export async function GET(req: NextRequest) {
 
     drawSectionHeading('3. Governance IA (Reg. UE 2024/1689, Reg. 2026/1744, L. 132/2025, MIM 2025 & AgID 2026)');
     drawWrapped(
-      '- Divieti assoluti rispettati: nessun sistema di riconoscimento emozioni a scuola (Art. 5(1)(f) AI Act), nessuna profilazione psicometrica o valutazione scolastica automatizzata (Art. 22 GDPR e All. III punto 3 AI Act).',
+      '- Divieti assoluti rispettati (Art. 5(1)(f) AI Act): nessun sistema di riconoscimento emozioni, volti o categorie biometriche a scuola; nessuna profilazione psicometrica o valutazione scolastica automatizzata (Art. 22 GDPR e All. III punto 3 AI Act).',
       9.0
     );
     drawWrapped(
-      '- Redazione PII server-side obbligatoria: ogni prompt verso LLM esterni (NVIDIA NIM) attraversa src/lib/piiRedactor.ts per oscurare email, codici fiscali, telefoni, IBAN, indirizzi e nomi auto-dichiarati prima della trasmissione (Par. 3.2 MIM 2025).',
+      '- Foto Esercizi -> Tutor Socratico (/api/ai/vision): i metadati EXIF/GPS sono rimossi sul dispositivo prima della trasmissione via <canvas>, l’immagine e elaborata solo in RAM senza archiviazione su server, e il sistema rifiuta qualsiasi immagine contenente volti o documenti (biometricRefusal).',
       9.0
     );
     drawWrapped(
-      '- Trasparenza Art. 50 AI Act & HITL: ogni risposta IA espone metadati machine-readable (aiGenerated, aiCompliance) e marcatura visibile in UI con richiesta di verifica umana (docente/studente).',
+      '- Flashcard AI & Spaced Repetition SM-2 (/api/ai/flashcards): autovalutazione personale strettamente locale (quantaly_flashcards_v1_{uid}), mai condivisa con i docenti ne usata per voti (esclusa dall’Alto Rischio All. III punto 3 AI Act).',
+      9.0
+    );
+    drawWrapped(
+      '- Redazione PII & Verifica Matematica Deterministica: ogni prompt verso LLM esterni (NVIDIA NIM) attraversa src/lib/piiRedactor.ts (8 categorie PII) e src/lib/mathVerifier.ts (parser AST zero-eval). Ogni risposta espone metadati machine-readable Art. 50 AI Act (aiGenerated, aiCompliance) con supervisione umana obbligatoria (HITL).',
       9.0
     );
 

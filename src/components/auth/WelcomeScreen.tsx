@@ -296,8 +296,8 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
         <div className="relative z-10 flex items-center justify-between gap-4 text-xs text-[#6B6E77]">
           <span>Quantaly EdTech v3.1 · Tutela Minori (Art. 8 GDPR) · Accessibilità L. 4/2004</span>
           <div className="flex items-center gap-4 shrink-0">
-            <Link href="/pitch" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium transition-colors whitespace-nowrap">
-              Pitch & PDF
+            <Link href="/docs" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium transition-colors whitespace-nowrap">
+              Hub Documentazione
             </Link>
             <Link href="/privacy" className="text-[#9A9DA6] hover:text-white transition-colors whitespace-nowrap">
               Privacy & Cookie Policy
@@ -616,8 +616,8 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B6E77]">
               <span>Informativa chiara (Art. 12-13 GDPR)</span>
               <div className="flex items-center gap-3 shrink-0">
-                <Link href="/pitch" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium underline whitespace-nowrap">
-                  Pitch & PDF
+                <Link href="/docs" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium underline whitespace-nowrap">
+                  Hub Documentazione
                 </Link>
                 <Link href="/privacy" className="text-[#9A9DA6] hover:text-white underline whitespace-nowrap">
                   Privacy & Cookie

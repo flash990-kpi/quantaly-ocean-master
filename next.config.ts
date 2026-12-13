@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingIncludes: {
     '/api/pitch/pdf': ['./docs/**/*'],
+    '/api/docs': ['./docs/**/*'],
   },
   images: {
     remotePatterns: [

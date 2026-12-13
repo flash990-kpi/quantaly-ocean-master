@@ -45,7 +45,16 @@ interface MarketplaceViewProps {
   onSaveVaultRecord: (record: VaultItemRecord) => Promise<VaultItemRecord>;
 }
 
-const SUBJECTS = ['Tutte', 'Fisica', 'Matematica', 'Informatica', 'Storia', 'Chimica', 'Letteratura'];
+const SUBJECTS = [
+  'Tutte',
+  'Matematica',
+  'Fisica',
+  'Informatica',
+  'Storia',
+  'Inglese',
+  'Chimica',
+  'Letteratura',
+];
 
 const TYPE_LABELS: Record<MarketplaceItemType, string> = {
   notes: 'Appunti',
@@ -115,6 +124,9 @@ export default function MarketplaceView({
   const [viewMode, setViewMode] = useState<'catalog' | 'vault' | 'ledger'>('catalog');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Tutte');
+  const [catalogTypeFilter, setCatalogTypeFilter] = useState<'all' | MarketplaceItemType>('all');
+  const [catalogFreeOnly, setCatalogFreeOnly] = useState(false);
+  const [visibleCatalogCount, setVisibleCatalogCount] = useState(18);
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [viewingItem, setViewingItem] = useState<MarketplaceItem | null>(null);
 
@@ -188,6 +200,8 @@ export default function MarketplaceView({
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       if (selectedSubject !== 'Tutte' && item.subject !== selectedSubject) return false;
+      if (catalogTypeFilter !== 'all' && item.type !== catalogTypeFilter) return false;
+      if (catalogFreeOnly && item.priceQnt > 0) return false;
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -196,7 +210,12 @@ export default function MarketplaceView({
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [items, selectedSubject, searchQuery]);
+  }, [items, selectedSubject, catalogTypeFilter, catalogFreeOnly, searchQuery]);
+
+  const visibleCatalogItems = useMemo(
+    () => filteredCatalogItems.slice(0, visibleCatalogCount),
+    [filteredCatalogItems, visibleCatalogCount]
+  );
 
   const filteredVaultEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -603,13 +622,16 @@ export default function MarketplaceView({
         </div>
 
         {viewMode !== 'ledger' && (
-          <div className="flex items-center gap-2 pb-2 sm:pb-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 pb-2 sm:pb-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-[#6B6E77] absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleCatalogCount(18);
+                }}
                 placeholder="Cerca titolo o materia..."
                 className="bg-[#0D0E10] border border-[#222429] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] w-full sm:w-52"
               />
@@ -617,7 +639,10 @@ export default function MarketplaceView({
             <select
               aria-label="Filtra per materia"
               value={selectedSubject}
-              onChange={(e) => setSelectedSubject(e.target.value)}
+              onChange={(e) => {
+                setSelectedSubject(e.target.value);
+                setVisibleCatalogCount(18);
+              }}
               className="bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF6B2B]"
             >
               {dynamicSubjects.map((s) => (
@@ -626,6 +651,39 @@ export default function MarketplaceView({
                 </option>
               ))}
             </select>
+            {viewMode === 'catalog' && (
+              <>
+                <select
+                  aria-label="Filtra per formato"
+                  value={catalogTypeFilter}
+                  onChange={(e) => {
+                    setCatalogTypeFilter(e.target.value as 'all' | MarketplaceItemType);
+                    setVisibleCatalogCount(18);
+                  }}
+                  className="bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF6B2B]"
+                >
+                  <option value="all">Tutti i formati</option>
+                  <option value="notes">Appunti</option>
+                  <option value="summary">Riassunti</option>
+                  <option value="mindmap">Mappe</option>
+                  <option value="cheat_sheet">Formulari</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatalogFreeOnly((v) => !v);
+                    setVisibleCatalogCount(18);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    catalogFreeOnly
+                      ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
+                      : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  Solo gratis (0 $QNT)
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -640,93 +698,141 @@ export default function MarketplaceView({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {filteredCatalogItems.map((item) => {
-              const unlocked = isOwnedOrUnlocked(item);
-              const isBuying = buyingId === item.id;
-              const vaultRec = vaultRecords[item.id];
-
-              return (
-                <article
-                  key={item.id}
-                  className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between space-y-4"
+          <div className="space-y-5">
+            <div className="flex items-center justify-between text-xs text-[#9A9DA6] tabular-nums">
+              <span>
+                Mostrando {visibleCatalogItems.length} di {filteredCatalogItems.length} pacchetti
+                pronti per le superiori (compatibili con Lettore BES/DSA e Flashcard AI)
+              </span>
+              {(selectedSubject !== 'Tutte' || catalogTypeFilter !== 'all' || catalogFreeOnly || searchQuery) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubject('Tutte');
+                    setCatalogTypeFilter('all');
+                    setCatalogFreeOnly(false);
+                    setSearchQuery('');
+                    setVisibleCatalogCount(18);
+                  }}
+                  className="text-[#FF6B2B] hover:underline font-medium"
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#6B6E77]">
-                      <span>
-                        {item.subject} · {TYPE_LABELS[item.type] || 'Appunti'} · {item.author}
-                      </span>
-                      <span className="tabular-nums font-semibold text-[#FF6B2B] shrink-0">
-                        {item.priceQnt} $QNT
-                      </span>
+                  Ripristina filtri
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {visibleCatalogItems.map((item) => {
+                const unlocked = isOwnedOrUnlocked(item);
+                const isBuying = buyingId === item.id;
+                const vaultRec = vaultRecords[item.id];
+                const isFree = item.priceQnt === 0;
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#6B6E77]">
+                        <span className="truncate">
+                          {item.subject} · {TYPE_LABELS[item.type] || 'Appunti'} · {item.author}
+                        </span>
+                        <span
+                          className={`tabular-nums font-semibold shrink-0 ${
+                            isFree ? 'text-emerald-400' : 'text-[#FF6B2B]'
+                          }`}
+                        >
+                          {isFree ? 'Gratis' : `${item.priceQnt} $QNT`}
+                        </span>
+                      </div>
+
+                      <h3 className="font-display text-base font-bold text-white leading-snug">
+                        {item.title}
+                      </h3>
+
+                      <p className="text-xs text-[#9A9DA6] leading-relaxed line-clamp-3">
+                        {item.description}
+                      </p>
+
+                      <p className="text-[11px] text-[#6B6E77] tabular-nums pt-1">
+                        {item.school}
+                        {item.pdfFileName ? ` · PDF ${item.pdfFileSize || ''}` : ''}
+                        {typeof item.salesCount === 'number' ? ` · ${item.salesCount} sblocchi` : ''}
+                        {vaultRec?.convertedPdfDataUrl ? ' · Convertito BES/DSA' : ''}
+                      </p>
                     </div>
 
-                    <h3 className="font-display text-base font-bold text-white leading-snug">
-                      {item.title}
-                    </h3>
-
-                    <p className="text-xs text-[#9A9DA6] leading-relaxed line-clamp-3">
-                      {item.description}
-                    </p>
-
-                    <p className="text-[11px] text-[#6B6E77] tabular-nums pt-1">
-                      {item.school}
-                      {item.pdfFileName ? ` · PDF ${item.pdfFileSize || ''}` : ''}
-                      {typeof item.salesCount === 'number' ? ` · ${item.salesCount} vendite` : ''}
-                      {vaultRec?.convertedPdfDataUrl ? ' · Convertito BES/DSA' : ''}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#1E2026] flex items-center justify-between gap-2">
-                    {unlocked ? (
-                      <>
-                        <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          {item.authorUid === user.uid ? 'Nel tuo Vault' : 'Sbloccato'}
-                        </span>
-                        <div className="flex items-center gap-2">
+                    <div className="pt-3 border-t border-[#1E2026] flex items-center justify-between gap-2">
+                      {unlocked ? (
+                        <>
+                          <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {item.authorUid === user.uid ? 'Nel tuo Vault' : 'Sbloccato'}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewingItem(item)}
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                              <span>Lettore BES/DSA</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadResource(item)}
+                              className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#9A9DA6] hover:text-white flex items-center justify-center transition-colors"
+                              title={
+                                vaultRec?.convertedPdfDataUrl
+                                  ? 'Scarica PDF BES/DSA riconvertito'
+                                  : 'Scarica file'
+                              }
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-xs text-[#6B6E77] flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5" /> Vault BES/DSA + Flashcard
+                          </span>
                           <button
                             type="button"
-                            onClick={() => setViewingItem(item)}
-                            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                            onClick={() => void handleBuyClick(item)}
+                            disabled={isBuying}
+                            className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 tabular-nums whitespace-nowrap"
                           >
-                            <Eye className="w-3.5 h-3.5 text-[#FF6B2B]" />
-                            <span>Lettore BES/DSA</span>
+                            <Coins className="w-3.5 h-3.5" />
+                            <span>
+                              {isBuying
+                                ? 'Sblocco...'
+                                : isFree
+                                  ? 'Sblocca gratis'
+                                  : `Sblocca ${item.priceQnt}`}
+                            </span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadResource(item)}
-                            className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#9A9DA6] hover:text-white flex items-center justify-center transition-colors"
-                            title={
-                              vaultRec?.convertedPdfDataUrl
-                                ? 'Scarica PDF BES/DSA riconvertito'
-                                : 'Scarica file'
-                            }
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-xs text-[#6B6E77] flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5" /> Sblocco + Vault BES/DSA
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleBuyClick(item)}
-                          disabled={isBuying}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 tabular-nums whitespace-nowrap"
-                        >
-                          <Coins className="w-3.5 h-3.5" />
-                          <span>{isBuying ? 'Acquisto...' : `Sblocca ${item.priceQnt}`}</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {visibleCatalogCount < filteredCatalogItems.length && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCatalogCount((c) => c + 18)}
+                  className="min-h-[42px] px-5 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-semibold text-white transition-colors tabular-nums"
+                >
+                  Mostra altri pacchetti ({filteredCatalogItems.length - visibleCatalogCount}{' '}
+                  rimanenti)
+                </button>
+              </div>
+            )}
           </div>
         ))}
 

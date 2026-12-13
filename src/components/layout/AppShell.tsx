@@ -59,9 +59,10 @@ const AwardsView = dynamic(() => import('@/components/features/awards/AwardsView
 const ProfileSettings = dynamic(() => import('@/components/features/profile/ProfileSettings'), {
   loading: () => <TabLoadingSkeleton />,
 });
-const PitchDownloadsView = dynamic(() => import('@/components/features/pitch/PitchDownloadsView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
+const DocumentationHubView = dynamic(
+  () => import('@/components/features/docs/DocumentationHubView'),
+  { loading: () => <TabLoadingSkeleton /> }
+);
 const LegalPolicyView = dynamic(() => import('@/components/features/legal/LegalPolicyView'), {
   loading: () => <TabLoadingSkeleton />,
 });
@@ -350,7 +351,9 @@ export default function AppShell({
             />
           )}
 
-          {activeTab === 'pitch' && <PitchDownloadsView />}
+          {activeTab === 'pitch' && (
+            <DocumentationHubView onOpenPrivacyInApp={() => setActiveTab('legal')} />
+          )}
 
           {activeTab === 'legal' && <LegalPolicyView user={user} />}
         </main>
@@ -364,6 +367,13 @@ export default function AppShell({
             </strong>
           </span>
           <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('pitch')}
+              className="text-[#9A9DA6] hover:text-white transition-colors"
+            >
+              Hub Documentazione
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('legal')}

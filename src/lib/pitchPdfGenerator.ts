@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 
-export type PitchDocType = 'consumer' | 'technical';
+export type PitchDocType = 'consumer' | 'technical' | 'legal';
 
 export interface PitchDocMeta {
   type: PitchDocType;
@@ -11,28 +11,42 @@ export interface PitchDocMeta {
   coverSubtitle: string;
   audience: string;
   editionLabel: string;
+  versionLabel: string;
 }
 
 export const PITCH_DOC_META: Record<PitchDocType, PitchDocMeta> = {
   consumer: {
     type: 'consumer',
-    fileName: 'Quantaly_v2.6_Pitch_Consumer.pdf',
+    fileName: 'Quantaly_v3.1_Presentazione_Consumer_Scuole.pdf',
     sourceFile: 'QUANTALY_PRESENTAZIONE_CONSUMER.md',
     badge: 'PRESENTAZIONE UFFICIALE · EDIZIONE CONSUMER & SCUOLE',
-    coverTitle: 'Quantaly v2.6',
-    coverSubtitle: 'Presentazione Completa per Scuole, Studenti, Docenti e Famiglie',
+    coverTitle: 'Quantaly',
+    coverSubtitle: 'Guida Completa per Famiglie, Scuole, Studenti, Docenti e Referenti BES/DSA',
     audience: 'Studenti, Docenti, Dirigenti Scolastici, Referenti BES/DSA, Famiglie e Partner',
-    editionLabel: 'Pitch Consumer & Scuole',
+    editionLabel: 'Documentazione Consumer & Scuole',
+    versionLabel: 'v3.1',
   },
   technical: {
     type: 'technical',
-    fileName: 'Quantaly_v2.6_Documentazione_Tecnica.pdf',
+    fileName: 'Quantaly_v3.1_Documentazione_Tecnica.pdf',
     sourceFile: 'QUANTALY_DOCUMENTAZIONE_TECNICA.md',
     badge: 'DOCUMENTAZIONE DI INGEGNERIA · EDIZIONE TECNICA',
-    coverTitle: 'Quantaly v2.6',
+    coverTitle: 'Quantaly',
     coverSubtitle: 'Architettura Software, Sicurezza, Crittografia E2EE & Manuale Sviluppatori',
     audience: 'Software Engineers, Solution Architects, Security Engineer e Team DevOps',
     editionLabel: 'Documentazione Tecnica',
+    versionLabel: 'v3.1',
+  },
+  legal: {
+    type: 'legal',
+    fileName: 'Quantaly_v3.1_Fascicolo_Legale_Tecnico_Avvocato.pdf',
+    sourceFile: 'FASCICOLO_LEGALE_TECNICO_AVVOCATO_QUANTALY_v3.1.md',
+    badge: 'FASCICOLO LEGALE-TECNICO MASTER · VALIDAZIONE GDPR, PA & AI ACT',
+    coverTitle: 'Quantaly v3.1',
+    coverSubtitle: 'Fascicolo di Audit Legale-Tecnico su GDPR, Diritto Scolastico/PA, EU AI Act e ACN',
+    audience: 'Avvocati Privacy/PA/AI Act, DPO, Dirigenti Scolastici, DSGA e Auditor ACN',
+    editionLabel: 'Fascicolo Legale-Tecnico Master',
+    versionLabel: 'v3.1',
   },
 };
 
@@ -76,11 +90,39 @@ function toWinAnsiSafe(input: string): string {
 }
 
 /**
+ * Sanitizes internal audit details (personal founder email, internal Firestore admin rule name,
+ * and prototype Firebase projectId) when serving the public in-app edition of the Legal Dossier,
+ * while preserving the complete master file on disk for legal counsel audit.
+ */
+export function sanitizePublicLegalMarkdown(markdown: string): string {
+  return markdown
+    .replace(
+      /\(riferimento operativo di governance in `firestore\.rules` e `legalService\.ts`: `quantalyarchitect@gmail\.com`\)/g,
+      '(contatto operativo di governance privacy: `privacy@quantaly.it`)'
+    )
+    .replace(
+      /`isPrimaryLegalOwner\(\)` \(`quantalyarchitect@gmail\.com`\)/g,
+      'amministratore legale primario autorizzato (controllo server-side)'
+    )
+    .replace(/`isPrimaryLegalOwner\(\)`/g, 'amministratore legale autorizzato')
+    .replace(/quantalyarchitect@gmail\.com/g, 'privacy@quantaly.it')
+    .replace(
+      /`projectId: "project-6fb4d50b-98b8-4d18-b45"`/g,
+      '`projectId: "[riservato — comunicato in sede di audit B2G]"`'
+    )
+    .replace(
+      /project-6fb4d50b-98b8-4d18-b45/g,
+      '[ID progetto infrastrutturale riservato]'
+    );
+}
+
+/**
  * Strips inline Markdown syntax into clean readable prose for PDF rendering.
  */
 function stripInlineMarkdown(text: string): string {
   return toWinAnsiSafe(
     text
+      .replace(/\\\|/g, ' / ')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/\*([^*]+)\*/g, '$1')
@@ -89,6 +131,71 @@ function stripInlineMarkdown(text: string): string {
       .replace(/\s+/g, ' ')
       .trim()
   );
+}
+
+/**
+ * Splits a single oversized technical token (file path, Firestore collection path, camelCase identifier)
+ * cleanly along natural delimiters ('/', '_', '.', '-', ':') before falling back to character chunks.
+ */
+function splitLongToken(
+  token: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
+  if (font.widthOfTextAtSize(token, fontSize) <= maxWidth) return [token];
+
+  // Segment along natural path/identifier delimiters keeping the delimiter attached to the left part
+  const segments = token.match(/[^/_.:-]+(?:[/_.:-]+|$)/g) || [token];
+  const out: string[] = [];
+  let buf = '';
+
+  const pushHardChunks = (piece: string) => {
+    // Prefer camelCase boundary splits if available, else exact width fit
+    const camelParts = piece.match(/[A-Z]?[a-z0-9{}()[\]]+|[A-Z]+(?![a-z])|./g) || [piece];
+    let local = '';
+    for (const part of camelParts) {
+      const next = local + part;
+      if (font.widthOfTextAtSize(next, fontSize) <= maxWidth) {
+        local = next;
+      } else {
+        if (local) out.push(local);
+        if (font.widthOfTextAtSize(part, fontSize) <= maxWidth) {
+          local = part;
+        } else {
+          let chBuf = '';
+          for (const ch of part) {
+            const nextCh = chBuf + ch;
+            if (font.widthOfTextAtSize(nextCh, fontSize) <= maxWidth) {
+              chBuf = nextCh;
+            } else {
+              if (chBuf) out.push(chBuf);
+              chBuf = ch;
+            }
+          }
+          local = chBuf;
+        }
+      }
+    }
+    if (local) out.push(local);
+  };
+
+  for (const seg of segments) {
+    const candidate = buf + seg;
+    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+      buf = candidate;
+    } else {
+      if (buf) out.push(buf);
+      if (font.widthOfTextAtSize(seg, fontSize) <= maxWidth) {
+        buf = seg;
+      } else {
+        pushHardChunks(seg);
+        buf = '';
+      }
+    }
+  }
+  if (buf) out.push(buf);
+  return out;
 }
 
 function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
@@ -107,18 +214,13 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
       if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
         current = word;
       } else {
-        // Hard-break long tokens (e.g. URLs, file paths, OAuth scopes)
-        let chunk = '';
-        for (const ch of word) {
-          const next = chunk + ch;
-          if (font.widthOfTextAtSize(next, fontSize) <= maxWidth) {
-            chunk = next;
-          } else {
-            if (chunk) lines.push(chunk);
-            chunk = ch;
-          }
+        const parts = splitLongToken(word, font, fontSize, maxWidth);
+        if (parts.length > 1) {
+          lines.push(...parts.slice(0, -1));
+          current = parts[parts.length - 1];
+        } else {
+          current = parts[0] || '';
         }
-        current = chunk;
       }
     }
   }
@@ -236,15 +338,17 @@ function parseMarkdownBlocks(markdown: string): { blocks: MdBlock[]; tocHeadings
       continue;
     }
 
-    // Markdown table
+    // Markdown table (preserving escaped pipes \| inside cells)
     if (trimmed.startsWith('|') && i + 1 < rawLines.length && /^\|[\s:|-]+\|?$/.test(rawLines[i + 1].trim())) {
+      const PIPE_SENTINEL = '__QNT_ESCAPED_PIPE__';
       const parseRow = (rowStr: string) =>
         rowStr
           .trim()
+          .replace(/\\\|/g, PIPE_SENTINEL)
           .replace(/^\|/, '')
           .replace(/\|$/, '')
           .split('|')
-          .map((cell) => stripInlineMarkdown(cell));
+          .map((cell) => stripInlineMarkdown(cell.replace(new RegExp(PIPE_SENTINEL, 'g'), ' / ')));
 
       const headers = parseRow(trimmed);
       i += 2; // Skip header and separator row
@@ -419,7 +523,7 @@ export async function generatePitchPdfBuffer(
   const metaItems = [
     ['Edizione:', meta.editionLabel],
     ['Destinatari:', meta.audience],
-    ['Versione Piattaforma:', 'Quantaly v2.6 · Google Workspace · E2EE · BES/DSA · PWA'],
+    ['Versione:', `Quantaly ${meta.versionLabel} · Firestore v3.1 · E2EE · BES/DSA · AI Act`],
   ];
 
   let metaRowY = coverY + 64;
@@ -482,8 +586,8 @@ export async function generatePitchPdfBuffer(
     font: fontRegular,
     color: cMutedDark,
   });
-  cover.drawText('v2.6', {
-    x: PAGE_W - MARGIN_X - 24,
+  cover.drawText(toWinAnsiSafe(meta.versionLabel), {
+    x: PAGE_W - MARGIN_X - 28,
     y: 40,
     size: 8.5,
     font: fontBold,
@@ -714,24 +818,52 @@ export async function generatePitchPdfBuffer(
 
       case 'table': {
         const colCount = Math.max(1, block.headers.length);
-        // Slightly narrower first column on 3-4 col tables when helpful
-        const colWidths: number[] =
-          colCount === 2
-            ? [CONTENT_W * 0.3, CONTENT_W * 0.7]
-            : colCount === 3
-              ? [CONTENT_W * 0.24, CONTENT_W * 0.32, CONTENT_W * 0.44]
-              : Array.from({ length: colCount }, () => CONTENT_W / colCount);
+        const tableMarginX = colCount >= 6 ? 28 : MARGIN_X;
+        const tableWidth = PAGE_W - tableMarginX * 2;
+
+        // Content-weighted proportional column widths so dense technical columns get generous room
+        let colWidths: number[];
+        if (colCount === 2) {
+          colWidths = [tableWidth * 0.3, tableWidth * 0.7];
+        } else if (colCount === 3) {
+          colWidths = [tableWidth * 0.24, tableWidth * 0.32, tableWidth * 0.44];
+        } else {
+          const weights = Array.from({ length: colCount }, (_, ci) => {
+            const headerLen = (block.headers[ci] ?? '').length;
+            const cellLens = block.rows.map((r) => (r[ci] ?? '').length);
+            const avgLen =
+              cellLens.length > 0
+                ? cellLens.reduce((acc, n) => acc + n, 0) / cellLens.length
+                : headerLen;
+            const score = Math.max(headerLen * 0.8, avgLen);
+            return Math.max(10, Math.min(140, Math.sqrt(score) * 8));
+          });
+          const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
+          colWidths = weights.map((w) => (w / totalWeight) * tableWidth);
+        }
 
         const drawTableRow = (cells: string[], isHeader: boolean, zebra: boolean) => {
           const cellFont = isHeader ? fontBold : fontRegular;
-          const cellSize = isHeader ? 8.3 : 8.2;
-          const lineH = 11.2;
+          const cellSize =
+            colCount >= 7
+              ? isHeader
+                ? 6.6
+                : 6.4
+              : colCount >= 5
+                ? isHeader
+                  ? 7.3
+                  : 7.1
+                : isHeader
+                  ? 8.3
+                  : 8.2;
+          const lineH = colCount >= 7 ? 8.8 : colCount >= 5 ? 9.8 : 11.2;
+          const hPad = colCount >= 6 ? 4 : 6;
 
           const wrappedCells = colWidths.map((w, ci) =>
-            wrapText(cells[ci] ?? '', cellFont, cellSize, w - 12)
+            wrapText(cells[ci] ?? '', cellFont, cellSize, Math.max(22, w - hPad * 2))
           );
           const maxLines = Math.max(1, ...wrappedCells.map((wc) => wc.length));
-          const rowH = maxLines * lineH + 10;
+          const rowH = maxLines * lineH + 9;
 
           if (y - rowH < BOTTOM_Y) {
             newBodyPage();
@@ -739,22 +871,22 @@ export async function generatePitchPdfBuffer(
 
           const rowBottomY = y - rowH + 8;
           page.drawRectangle({
-            x: MARGIN_X,
+            x: tableMarginX,
             y: rowBottomY,
-            width: CONTENT_W,
+            width: tableWidth,
             height: rowH,
             color: isHeader ? cCardDark : zebra ? cSoftSurface : cWhite,
             borderColor: isHeader ? cCardDark : cLine,
             borderWidth: 0.5,
           });
 
-          let xCursor = MARGIN_X;
+          let xCursor = tableMarginX;
           for (let ci = 0; ci < colCount; ci++) {
             const cellLines = wrappedCells[ci];
-            let textY = y - 3;
+            let textY = y - 2;
             for (const cl of cellLines) {
               page.drawText(cl, {
-                x: xCursor + 6,
+                x: xCursor + hPad,
                 y: textY,
                 size: cellSize,
                 font: cellFont,
@@ -785,13 +917,16 @@ export async function generatePitchPdfBuffer(
     const pageNum = index + 2;
 
     // Running Header
-    bPage.drawText(toWinAnsiSafe(`QUANTALY v2.6  ·  ${meta.editionLabel.toUpperCase()}`), {
-      x: MARGIN_X,
-      y: PAGE_H - 34,
-      size: 7.5,
-      font: fontBold,
-      color: cMuted,
-    });
+    bPage.drawText(
+      toWinAnsiSafe(`QUANTALY ${meta.versionLabel}  ·  ${meta.editionLabel.toUpperCase()}`),
+      {
+        x: MARGIN_X,
+        y: PAGE_H - 34,
+        size: 7.5,
+        font: fontBold,
+        color: cMuted,
+      }
+    );
     bPage.drawLine({
       start: { x: MARGIN_X, y: PAGE_H - 42 },
       end: { x: PAGE_W - MARGIN_X, y: PAGE_H - 42 },

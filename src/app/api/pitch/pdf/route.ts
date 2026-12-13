@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   generatePitchPdfBuffer,
   PITCH_DOC_META,
+  sanitizePublicLegalMarkdown,
   type PitchDocType,
 } from '@/lib/pitchPdfGenerator';
 
@@ -11,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function isValidType(value: string | null): value is PitchDocType {
-  return value === 'consumer' || value === 'technical';
+  return value === 'consumer' || value === 'technical' || value === 'legal';
 }
 
 function extractSections(markdown: string): string[] {
@@ -32,24 +33,44 @@ export async function GET(req: NextRequest) {
 
     if (!isValidType(typeParam)) {
       return NextResponse.json(
-        { error: 'Parametro type non valido. Usa "consumer" oppure "technical".' },
+        { error: 'Parametro type non valido. Usa "consumer", "technical" oppure "legal".' },
         { status: 400 }
       );
     }
 
     const meta = PITCH_DOC_META[typeParam];
     const docPath = path.join(process.cwd(), 'docs', meta.sourceFile);
-    const markdown = await readFile(docPath, 'utf-8');
+    const rawMarkdown = await readFile(docPath, 'utf-8');
+    const markdown =
+      typeParam === 'legal' ? sanitizePublicLegalMarkdown(rawMarkdown) : rawMarkdown;
+
+    // Direct Markdown download mode
+    if (formatParam === 'md') {
+      const mdBytes = Buffer.from(markdown, 'utf-8');
+      const disposition = dispositionParam === 'inline' ? 'inline' : 'attachment';
+      return new NextResponse(mdBytes, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Content-Disposition': `${disposition}; filename="${meta.sourceFile}"`,
+          'Content-Length': String(mdBytes.byteLength),
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
 
     // JSON metadata & source preview mode for the in-app online reader
     if (formatParam === 'json') {
       const sections = extractSections(markdown);
       const wordCount = markdown.trim().split(/\s+/).length;
+      const byteSize = Buffer.byteLength(markdown, 'utf-8');
       return NextResponse.json(
         {
           meta,
           sections,
           wordCount,
+          byteSize,
           markdown,
         },
         {
@@ -75,9 +96,9 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Errore generazione PDF';
+    const message = err instanceof Error ? err.message : 'Errore generazione documento';
     return NextResponse.json(
-      { error: 'Impossibile generare il documento PDF richiesto.', details: message },
+      { error: 'Impossibile generare il documento richiesto.', details: message },
       { status: 500 }
     );
   }

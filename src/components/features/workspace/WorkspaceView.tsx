@@ -11,11 +11,15 @@ import {
   Eye,
   ExternalLink,
   BookOpenCheck,
+  Camera,
+  Layers,
 } from 'lucide-react';
 import { driveService, docsService } from '@/lib/workspaceService';
 import { useToast } from '@/context/ToastContext';
 import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import VisionSocraticPanel from '@/components/features/workspace/VisionSocraticPanel';
+import FlashcardStudioPanel from '@/components/features/workspace/FlashcardStudioPanel';
 import type { UserProfile, WorkspaceDriveFile } from '@/types';
 
 interface WorkspaceViewProps {
@@ -24,6 +28,8 @@ interface WorkspaceViewProps {
   isConnectingWorkspace: boolean;
   onConnectWorkspace: () => Promise<boolean>;
 }
+
+type StudioTabId = 'drive' | 'vision' | 'flashcards';
 
 const DEFAULT_STUDY_TEXT =
   'Incolla qui i tuoi appunti oppure seleziona un documento da Google Drive a sinistra. Puoi attivare la lettura vocale calibrata, la modalità Bionic Reading, l’evidenziazione delle lettere speculari (b, d, p, q) per supporto BES/DSA e salvare il testo direttamente come nuovo Google Doc nel tuo Drive.';
@@ -35,6 +41,13 @@ export default function WorkspaceView({
   onConnectWorkspace,
 }: WorkspaceViewProps) {
   const { toast } = useToast();
+  const [studioTab, setStudioTab] = useState<StudioTabId>('drive');
+  const [flashcardHandoff, setFlashcardHandoff] = useState<{
+    title: string;
+    subject: string;
+    text: string;
+  }>({ title: '', subject: 'Generale', text: '' });
+
   const [driveFiles, setDriveFiles] = useState<WorkspaceDriveFile[]>([]);
   const [loadingDrive, setLoadingDrive] = useState(false);
   const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
@@ -52,6 +65,11 @@ export default function WorkspaceView({
 
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [savingDoc, setSavingDoc] = useState(false);
+
+  const handleHandoffToFlashcards = (title: string, subject: string, text: string) => {
+    setFlashcardHandoff({ title, subject, text });
+    setStudioTab('flashcards');
+  };
 
   const fetchDriveFiles = useCallback(async () => {
     if (!workspaceConnected) {
@@ -197,74 +215,159 @@ export default function WorkspaceView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2026]">
-        <div>
-          <h2 className="font-display text-2xl font-bold text-white">Hub Studio & Drive</h2>
-          <p className="text-sm text-[#9A9DA6] mt-1">
-            Apri documenti dal tuo Google Drive, leggi con strumenti BES/DSA e salva nuovi Google
-            Docs.
-          </p>
+      <div className="flex flex-col gap-4 pb-5 border-b border-[#1E2026]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-white">
+              Hub Studio, Vision AI & Flashcard
+            </h2>
+            <p className="text-sm text-[#9A9DA6] mt-1">
+              Leggi documenti Google Drive in modalità BES/DSA, fotografa un esercizio per il Tutor
+              Socratico o genera mazzi Flashcard con Spaced Repetition SM-2.
+            </p>
+          </div>
+
+          {studioTab === 'drive' && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleHandoffToFlashcards(docTitle, 'Generale', docContent)}
+                className="px-3.5 py-2 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Crea Flashcard AI</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBionicReading((v) => !v)}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  bionicReading
+                    ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
+                    : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+                }`}
+              >
+                <BookOpenCheck className="w-3.5 h-3.5" />
+                <span>Bionic Reading</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHighlightSpecular((v) => !v)}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  highlightSpecular
+                    ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
+                    : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Evidenzia b/d/p/q</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSpeech}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  isSpeaking
+                    ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+                    : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+                }`}
+              >
+                {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                <span>{isSpeaking ? 'Ferma audio' : 'Ascolta'}</span>
+              </button>
+
+              {workspaceConnected && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmSaveOpen(true)}
+                  className="px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salva su Google Docs</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* 3-Tab Studio Mode Switcher */}
+        <div
+          role="tablist"
+          aria-label="Strumenti Hub Studio"
+          className="inline-flex items-center gap-1 p-1 bg-[#0D0E10] border border-[#222429] rounded-xl overflow-x-auto no-scrollbar self-start max-w-full"
+        >
           <button
             type="button"
-            onClick={() => setBionicReading((v) => !v)}
-            className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              bionicReading
-                ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
-                : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+            role="tab"
+            aria-selected={studioTab === 'drive'}
+            onClick={() => setStudioTab('drive')}
+            className={`min-h-[38px] px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              studioTab === 'drive'
+                ? 'bg-white text-[#050506]'
+                : 'text-[#9A9DA6] hover:text-white'
             }`}
           >
-            <BookOpenCheck className="w-3.5 h-3.5" />
-            <span>Bionic Reading</span>
+            <FileText className="w-3.5 h-3.5" />
+            <span>Lettore & Google Drive BES/DSA</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setHighlightSpecular((v) => !v)}
-            className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              highlightSpecular
-                ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
-                : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+            role="tab"
+            aria-selected={studioTab === 'vision'}
+            onClick={() => setStudioTab('vision')}
+            className={`min-h-[38px] px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              studioTab === 'vision'
+                ? 'bg-white text-[#050506]'
+                : 'text-[#9A9DA6] hover:text-white'
             }`}
           >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Evidenzia b/d/p/q</span>
+            <Camera className="w-3.5 h-3.5" />
+            <span>Foto → Tutor Socratico AI</span>
           </button>
 
           <button
             type="button"
-            onClick={toggleSpeech}
-            className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              isSpeaking
-                ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                : 'bg-[#0D0E10] border-[#222429] text-[#CBD5E1] hover:bg-[#141518]'
+            role="tab"
+            aria-selected={studioTab === 'flashcards'}
+            onClick={() => setStudioTab('flashcards')}
+            className={`min-h-[38px] px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              studioTab === 'flashcards'
+                ? 'bg-white text-[#050506]'
+                : 'text-[#9A9DA6] hover:text-white'
             }`}
           >
-            {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span>{isSpeaking ? 'Ferma audio' : 'Ascolta'}</span>
+            <Layers className="w-3.5 h-3.5" />
+            <span>PDF / Testo → Flashcard AI</span>
           </button>
-
-          {workspaceConnected && (
-            <button
-              type="button"
-              onClick={() => setConfirmSaveOpen(true)}
-              className="px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Salva su Google Docs</span>
-            </button>
-          )}
         </div>
       </div>
 
-      <WorkspaceConnectBanner
-        connected={workspaceConnected}
-        connecting={isConnectingWorkspace}
-        onConnect={onConnectWorkspace}
-        contextLabel="i tuoi documenti di Google Drive e Google Docs"
-      />
+      {studioTab === 'vision' && (
+        <VisionSocraticPanel
+          user={user}
+          onCreateFlashcardsFromExercise={handleHandoffToFlashcards}
+        />
+      )}
+
+      {studioTab === 'flashcards' && (
+        <FlashcardStudioPanel
+          user={user}
+          initialTitle={flashcardHandoff.title}
+          initialSubject={flashcardHandoff.subject}
+          initialSourceText={flashcardHandoff.text}
+        />
+      )}
+
+      {studioTab === 'drive' && (
+        <>
+          <WorkspaceConnectBanner
+            connected={workspaceConnected}
+            connecting={isConnectingWorkspace}
+            onConnect={onConnectWorkspace}
+            contextLabel="i tuoi documenti di Google Drive e Google Docs"
+          />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Google Drive Browser */}
@@ -395,6 +498,8 @@ export default function WorkspaceView({
           </div>
         </section>
       </div>
+        </>
+      )}
 
       <ConfirmDialog
         open={confirmSaveOpen}

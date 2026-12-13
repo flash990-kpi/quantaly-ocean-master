@@ -15,6 +15,7 @@ import {
   withFirestoreTimeout,
 } from '@/lib/firebase';
 import { INITIAL_MARKETPLACE_ITEMS } from '@/config/defaults';
+import { getSeedMarketplaceItemById } from '@/data/seedMarketplaceCatalog';
 import { localVaultDb } from '@/lib/localVaultDb';
 import type {
   MarketplaceItem,
@@ -24,7 +25,7 @@ import type {
   VaultItemRecord,
 } from '@/types';
 
-const LOCAL_CATALOG_KEY = 'quantaly_marketplace_catalog_v3';
+const LOCAL_CATALOG_KEY = 'quantaly_marketplace_catalog_v4';
 const LOCAL_PURCHASES_KEY = 'quantaly_marketplace_purchases_v2';
 const LOCAL_VAULT_META_KEY = 'quantaly_marketplace_vault_meta_v3';
 const LOCAL_HASH_INDEX_KEY = 'quantaly_marketplace_hashes_v3';
@@ -82,8 +83,16 @@ export const marketplaceService = {
     isDemoUser: boolean | undefined,
     onData: (items: MarketplaceItem[]) => void
   ): () => void {
-    const localItems = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, INITIAL_MARKETPLACE_ITEMS);
-    onData(localItems.length > 0 ? localItems : INITIAL_MARKETPLACE_ITEMS);
+    const lightSeeds = INITIAL_MARKETPLACE_ITEMS.map(stripCatalogHeavyFields);
+    const localItems = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, lightSeeds);
+    const mergedInitial =
+      localItems.length > 0
+        ? [
+            ...localItems,
+            ...lightSeeds.filter((seed) => !localItems.some((item) => item.id === seed.id)),
+          ]
+        : lightSeeds;
+    onData(mergedInitial);
 
     if (isDemoUser) {
       return () => {};
@@ -95,7 +104,7 @@ export const marketplaceService = {
       q,
       (snap) => {
         if (snap.empty) {
-          onData(INITIAL_MARKETPLACE_ITEMS);
+          onData(lightSeeds);
           return;
         }
         const remoteItems = snap.docs.map((d) => {
@@ -106,11 +115,9 @@ export const marketplaceService = {
           remoteItems.length > 0
             ? [
                 ...remoteItems,
-                ...INITIAL_MARKETPLACE_ITEMS.filter(
-                  (seed) => !remoteItems.some((r) => r.id === seed.id)
-                ),
+                ...lightSeeds.filter((seed) => !remoteItems.some((r) => r.id === seed.id)),
               ]
-            : INITIAL_MARKETPLACE_ITEMS;
+            : lightSeeds;
         writeLocal(LOCAL_CATALOG_KEY, merged);
         onData(merged);
       },
@@ -123,6 +130,7 @@ export const marketplaceService = {
   /**
    * Fetches paywall-gated private PDF & extracted text from `marketplace_contents/{itemId}`
    * ONLY after ownership/purchase is verified by Firestore Security Rules, with IndexedDB caching.
+   * For official Quantaly curated seed packs (`seed-*`), resolves their bundled didactic text offline-first.
    */
   async fetchUnlockedContent(
     itemId: string,
@@ -137,6 +145,17 @@ export const marketplaceService = {
         pdfDataUrl: cached.pdfDataUrl,
         extractedText: cached.extractedText,
       };
+    }
+
+    // 2. Resolve curated launch catalog packs offline-first
+    const seedItem = getSeedMarketplaceItemById(itemId);
+    if (seedItem && (seedItem.extractedText || seedItem.previewText)) {
+      const seedText = seedItem.extractedText || seedItem.previewText;
+      await localVaultDb.savePrivateContent({
+        itemId,
+        extractedText: seedText,
+      });
+      return { extractedText: seedText };
     }
 
     if (isDemoUser) return null;

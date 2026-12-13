@@ -9,6 +9,7 @@ import {
   verifyFirebaseIdToken,
 } from '@/lib/firebaseAdmin';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { getSeedMarketplaceItemById } from '@/data/seedMarketplaceCatalog';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -84,23 +85,35 @@ export async function POST(req: NextRequest) {
         tx.get(itemRef),
       ]);
 
-      if (!itemSnap.exists) {
+      const seedFallback = !itemSnap.exists ? getSeedMarketplaceItemById(itemId) : undefined;
+      if (!itemSnap.exists && !seedFallback) {
         throw new Error('ITEM_NOT_FOUND');
       }
       if (purchaseSnap.exists) {
         throw new Error('ALREADY_PURCHASED');
       }
 
-      const itemData = itemSnap.data() as {
-        title?: string;
-        subject?: string;
-        type?: string;
-        author?: string;
-        authorUid?: string;
-        priceQnt?: number;
-        driveFileUrl?: string;
-        pdfFileName?: string;
-      };
+      const itemData = itemSnap.exists
+        ? (itemSnap.data() as {
+            title?: string;
+            subject?: string;
+            type?: string;
+            author?: string;
+            authorUid?: string;
+            priceQnt?: number;
+            driveFileUrl?: string;
+            pdfFileName?: string;
+          })
+        : {
+            title: seedFallback!.title,
+            subject: seedFallback!.subject,
+            type: seedFallback!.type,
+            author: seedFallback!.author,
+            authorUid: seedFallback!.authorUid,
+            priceQnt: seedFallback!.priceQnt,
+            driveFileUrl: seedFallback!.driveFileUrl,
+            pdfFileName: seedFallback!.pdfFileName,
+          };
 
       const authoritativePrice =
         typeof itemData.priceQnt === 'number' && Number.isFinite(itemData.priceQnt)
@@ -151,11 +164,13 @@ export async function POST(req: NextRequest) {
       tx.set(buyerRef, { qntTokens: newBalance }, { merge: true });
       tx.set(purchaseRef, purchaseRecord);
       tx.set(buyerTxRef, transactionRecord);
-      tx.set(
-        shardRef,
-        { count: FieldValue.increment(1), updatedAt: timestamp },
-        { merge: true }
-      );
+      if (itemSnap.exists) {
+        tx.set(
+          shardRef,
+          { count: FieldValue.increment(1), updatedAt: timestamp },
+          { merge: true }
+        );
+      }
 
       return {
         newBalance,

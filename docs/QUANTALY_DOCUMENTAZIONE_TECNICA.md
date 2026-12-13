@@ -521,3 +521,24 @@ La release **v3.0** introduce un consolidamento profondo su scalabilità Firesto
 4. **Local-First IndexedDB Vault**: lettura istantanea offline e riconversione BES/DSA di grandi PDF nel Vault.
 5. **MIUR Multi-Tenancy & Compliance-as-Code DPIA PDF (`/api/compliance/dpia`)**: supporto Codice Meccanografico MIUR nel profilo (`schoolCode`) ed esportazione 1-click del documento PDF **DPIA Art. 35 & Registro Trattamenti Art. 30 GDPR**.
 
+---
+
+## 17. Aggiornamento Architetturale Quantaly v3.1 (Vision AI Socratica, Flashcard SM-2 & Catalogo 60 Pacchetti Superiori)
+
+La release **v3.1** estende l'Hub Studio AI (`src/components/features/workspace/WorkspaceView.tsx`) e il Marketplace scolastico introducendo tre capacità core progettate in conformità stretta a GDPR, EU AI Act (Reg. UE 2024/1689) e Linee Guida MIM 2025 / AgID 2026:
+
+### 17.1 Foto Esercizio → Spiegazione Socratica (`POST /api/ai/vision` + `VisionSocraticPanel.tsx`)
+- **Rimozione EXIF/GPS On-Device (Privacy-by-Design)**: prima di qualsiasi invio di rete, `stripExifAndResizeImage()` ricodifica l'immagine selezionata tramite `<canvas>` HTML5 in JPEG (max 1400px, qualità `0.84`), eliminando integralmente coordinate GPS, modello smartphone e metadati fotocamera.
+- **Validazione Rigorosa & Guardrail Biometrico (Art. 5(1)(f) AI Act)**: schema `zod` che ammette esclusivamente `image/jpeg`, `image/png`, `image/webp` (max ~3.2 MB, rifiuto SVG/HTML), rate-limit `ai-vision` (`15 req/min`), zero archiviazione su Firestore o filesystem (elaborazione 100% stateless in RAM) e rifiuto esplicito (`HTTP 422`, `biometricRefusal: true`) per immagini contenenti volti umani, emozioni o documenti d'identità.
+- **Routing Protetto + `piiRedactor.ts` + `mathVerifier.ts`**: l'invocazione esterna verso NVIDIA NIM Vision (`meta/llama-3.2-11b-vision-instruct`) è abilitata solo previa verifica crittografica del Firebase ID Token (`verifyFirebaseIdToken`); in modalità demo/ospite o senza `NVIDIA_API_KEY` opera il motore Socratico deterministico locale. Ogni testo e trascrizione OCR attraversa `redactPiiForAi()` e `detectMathExpressionInPrompt()`/`verifyMathExpression()`, restituendo sempre il blocco di trasparenza Art. 50 AI Act (`aiGenerated`, `aiNotice`, `aiCompliance`).
+
+### 17.2 PDF / Appunti → Flashcard AI & Spaced Repetition SM-2 (`POST /api/ai/flashcards` + `FlashcardStudioPanel.tsx` + `src/lib/flashcardsStore.ts`)
+- **Estrazione Stateless PDF/Testo**: `POST /api/ai/flashcards` (rate-limit `20 req/min`, max PDF 4 MB) estrae testo in memoria tramite `unpdf`, redige i dati personali con `piiRedactor.ts`, verifica eventuali espressioni con `mathVerifier.ts` e genera 4–12 schede strutturate (`front`, `back`, `hint`, `topic`) tramite NVIDIA NIM (`deepseek-ai/deepseek-v4-pro`, solo utenti autenticati) o estrattore NLP deterministico italiano offline-safe.
+- **Algoritmo SM-2 Locale Non Valutativo**: i mazzi e gli intervalli di ripetizione dilazionata (`repetitions`, `intervalDays`, `easeFactor`, `nextReviewAt`) sono salvati **esclusivamente sul dispositivo dell'utente** in `localStorage` sotto la chiave `quantaly_flashcards_v1_{uid}`. Nessun punteggio di ripasso è mai inviato ai docenti né genera voti scolastici (esclusione documentata dall'Alto Rischio All. III punto 3 EU AI Act).
+- **Integrazione 1-Click Cross-Modulo**: disponibile nell'Hub Studio AI (da Google Docs/testo/PDF), dal Tutor Vision AI (*"Trasforma in Flashcard"*) e direttamente dentro il lettore modale degli appunti Marketplace (`BesPdfReaderModal.tsx` → *"Crea Flashcard AI"*), con piena compatibilità BES/DSA e sintesi vocale italiana.
+
+### 17.3 Catalogo Launch Marketplace: 60 Pacchetti Superiori Pronti (`src/data/seedMarketplaceCatalog.ts`)
+- **Superamento del Cold-Start**: 60 pacchetti didattici originali, royalty-free e privi di violazioni di copyright (L. 633/1941) redatti da *Redazione Didattica Quantaly* (`authorUid: 'quantaly-editorial-seed'`) su 7 discipline chiave delle scuole superiori italiane: **Matematica (12)**, **Fisica (10)**, **Informatica (10)**, **Storia (10)**, **Inglese (8)**, **Chimica (5)** e **Letteratura (5)**.
+- **Zero Paywall Predatorio & Sblocco Server-Authoritative**: include pacchetti gratuiti (`0 $QNT`) per ogni materia e risorse accessibili (`35–65 $QNT`, immediatamente sbloccabili col bonus meritocratico iniziale). `POST /api/marketplace/buy` risolve atomicamente in transazione Firestore anche gli ID `seed-*` tramite `getSeedMarketplaceItemById()`, mentre `marketplaceService.ts` (cache `quantaly_marketplace_catalog_v4`) mantiene il catalogo leggero e idrata il testo strutturato in `IndexedDB` (`quantaly_local_vault_v3`) allo sblocco per il Lettore BES/DSA, il Reflow PDF A4 e la generazione Flashcard AI.
+
+

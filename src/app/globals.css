@@ -264,3 +264,37 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* =========================================================================
+   CLEAN A4 PRINT / BROWSER PDF EXPORT FOR DOCUMENTATION HUB
+   ========================================================================= */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  tr,
+  blockquote,
+  pre {
+    page-break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    page-break-after: avoid;
+  }
+}

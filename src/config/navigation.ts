@@ -42,8 +42,8 @@ export const APP_NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'workspace',
-    label: 'Hub Studio',
-    subtitle: 'Documenti Google Drive, lettore BES/DSA e sintesi vocale',
+    label: 'Hub Studio AI',
+    subtitle: 'Google Drive BES/DSA, Foto → Tutor Socratico AI e Flashcard SM-2',
     section: 'didattica',
     icon: FileText,
   },
@@ -119,8 +119,8 @@ export const APP_NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'pitch',
-    label: 'Pitch & PDF',
-    subtitle: 'Scarica in PDF la presentazione Consumer e la documentazione Tecnica',
+    label: 'Hub Documentazione',
+    subtitle: 'Archivio unificato: Documentazione Tecnica, Consumer & Scuole e Fascicolo Legale v3.1',
     section: 'account',
     icon: FileDown,
   },
