@@ -1,25 +1,71 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import SidebarNav from '@/components/layout/SidebarNav';
 import AppHeader from '@/components/layout/AppHeader';
 import MobileBottomNav from '@/components/layout/MobileBottomNav';
-import DashboardView from '@/components/features/dashboard/DashboardView';
-import WorkspaceView from '@/components/features/workspace/WorkspaceView';
-import MeetView from '@/components/features/meet/MeetView';
-import EncryptedChatView from '@/components/features/chat/EncryptedChatView';
-import CalendarView from '@/components/features/calendar/CalendarView';
-import FormsView from '@/components/features/forms/FormsView';
-import CommunityView from '@/components/features/community/CommunityView';
-import AccessibilitySettingsView from '@/components/features/accessibility/AccessibilitySettingsView';
-import MarketplaceView from '@/components/features/marketplace/MarketplaceView';
-import QuizzesView from '@/components/features/quizzes/QuizzesView';
-import AwardsView from '@/components/features/awards/AwardsView';
-import ProfileSettings from '@/components/features/profile/ProfileSettings';
-import LegalPolicyView from '@/components/features/legal/LegalPolicyView';
-import UserSearchModal from '@/components/modals/UserSearchModal';
 import { extractAuroraConfig, saveLocalAuroraConfig } from '@/components/ui/AuroraBackdrop';
 import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
+import { legalService } from '@/services/legalService';
+
+function TabLoadingSkeleton() {
+  return (
+    <div className="space-y-5 animate-pulse" aria-busy="true" aria-label="Caricamento sezione...">
+      <div className="h-28 rounded-2xl bg-[#0D0E10] border border-[#1E2026]" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
+        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
+        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
+      </div>
+    </div>
+  );
+}
+
+const DashboardView = dynamic(() => import('@/components/features/dashboard/DashboardView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const WorkspaceView = dynamic(() => import('@/components/features/workspace/WorkspaceView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const MeetView = dynamic(() => import('@/components/features/meet/MeetView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const EncryptedChatView = dynamic(() => import('@/components/features/chat/EncryptedChatView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const CalendarView = dynamic(() => import('@/components/features/calendar/CalendarView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const FormsView = dynamic(() => import('@/components/features/forms/FormsView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const CommunityView = dynamic(() => import('@/components/features/community/CommunityView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const AccessibilitySettingsView = dynamic(
+  () => import('@/components/features/accessibility/AccessibilitySettingsView'),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const MarketplaceView = dynamic(() => import('@/components/features/marketplace/MarketplaceView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const QuizzesView = dynamic(() => import('@/components/features/quizzes/QuizzesView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const AwardsView = dynamic(() => import('@/components/features/awards/AwardsView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const ProfileSettings = dynamic(() => import('@/components/features/profile/ProfileSettings'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const PitchDownloadsView = dynamic(() => import('@/components/features/pitch/PitchDownloadsView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const LegalPolicyView = dynamic(() => import('@/components/features/legal/LegalPolicyView'), {
+  loading: () => <TabLoadingSkeleton />,
+});
+const UserSearchModal = dynamic(() => import('@/components/modals/UserSearchModal'));
 import type {
   AppTabId,
   IrlenOverlayMode,
@@ -28,6 +74,7 @@ import type {
   QuantalyNotification,
   TokenTransaction,
   UserProfile,
+  VaultItemRecord,
 } from '@/types';
 
 interface AppShellProps {
@@ -39,13 +86,19 @@ interface AppShellProps {
   onMarkNotificationRead: (id: string) => void;
   marketplaceItems: MarketplaceItem[];
   purchasedItemIds: string[];
+  vaultRecords: Record<string, VaultItemRecord>;
   transactions: TokenTransaction[];
   workspaceConnected: boolean;
   isConnectingWorkspace: boolean;
   onConnectWorkspace: () => Promise<boolean>;
-  onRewardTokens: (amount: number, reason: string) => Promise<void> | void;
+  onRewardTokens: (
+    amount: number,
+    reason: string,
+    serverSynced?: { newBalance?: number; transaction?: TokenTransaction }
+  ) => Promise<void> | void;
   onBuyMarketplaceItem: (item: MarketplaceItem) => Promise<boolean>;
   onPublishMarketplaceItem: (item: NewMarketplaceItemInput) => Promise<boolean>;
+  onSaveVaultRecord: (record: VaultItemRecord) => Promise<VaultItemRecord>;
   onSendInvite: (targetUidOrEmail: string, targetName: string) => void;
   onLogout: () => void;
   showSearchModal: boolean;
@@ -69,6 +122,7 @@ export default function AppShell({
   onMarkNotificationRead,
   marketplaceItems,
   purchasedItemIds,
+  vaultRecords,
   transactions,
   workspaceConnected,
   isConnectingWorkspace,
@@ -76,6 +130,7 @@ export default function AppShell({
   onRewardTokens,
   onBuyMarketplaceItem,
   onPublishMarketplaceItem,
+  onSaveVaultRecord,
   onSendInvite,
   onLogout,
   showSearchModal,
@@ -171,6 +226,14 @@ export default function AppShell({
       style={dynamicBesVars}
       className={`min-h-screen bg-[#000000] text-white flex relative ${accessibilityClasses}`}
     >
+      {/* WCAG 2.1 AA 2.4.1 / L. 4/2004 Keyboard Skip-Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#FF6B2B] focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Salta al contenuto principale
+      </a>
+
       <SidebarNav
         user={user}
         activeTab={activeTab}
@@ -194,7 +257,11 @@ export default function AppShell({
           onOpenMarketplaceLedger={() => setActiveTab('marketplace')}
         />
 
-        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8 focus:outline-none"
+        >
           {activeTab === 'dashboard' && (
             <DashboardView
               user={user}
@@ -258,9 +325,11 @@ export default function AppShell({
               user={user}
               items={marketplaceItems}
               purchasedIds={purchasedItemIds}
+              vaultRecords={vaultRecords}
               transactions={transactions}
               onBuy={onBuyMarketplaceItem}
               onPublish={onPublishMarketplaceItem}
+              onSaveVaultRecord={onSaveVaultRecord}
             />
           )}
 
@@ -281,8 +350,43 @@ export default function AppShell({
             />
           )}
 
+          {activeTab === 'pitch' && <PitchDownloadsView />}
+
           {activeTab === 'legal' && <LegalPolicyView user={user} />}
         </main>
+
+        {/* Persistent Legal, Accessibility (L. 4/2004) & Cookie Review Footer (Garante Par. 7.1 & Art. 7(3) GDPR) */}
+        <footer className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-4 mb-16 lg:mb-0 border-t border-[#1E2026] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#6B6E77]">
+          <span>
+            Quantaly EdTech v3.1 · Tenant MIUR:{' '}
+            <strong className="font-mono text-[#9A9DA6]">
+              {user.miurCode || user.schoolCode || 'BETA-SANDBOX'}
+            </strong>
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('legal')}
+              className="text-[#9A9DA6] hover:text-white transition-colors"
+            >
+              Privacy &amp; Cookie Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('legal')}
+              className="text-[#9A9DA6] hover:text-white transition-colors"
+            >
+              Dichiarazione di Accessibilità (L. 4/2004)
+            </button>
+            <button
+              type="button"
+              onClick={() => legalService.openCookieConsentBanner()}
+              className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium transition-colors"
+            >
+              Rivedi le tue scelte sui cookie
+            </button>
+          </div>
+        </footer>
       </div>
 
       {/* Smartphone Thumb-Zone Bottom Navigation (< lg) */}
@@ -322,6 +426,7 @@ export default function AppShell({
       {showSearchModal && (
         <UserSearchModal
           currentUserUid={user.uid}
+          currentUserMiurCode={user.miurCode || user.schoolCode || 'BETA-SANDBOX'}
           onClose={() => setShowSearchModal(false)}
           onSendInvite={onSendInvite}
         />

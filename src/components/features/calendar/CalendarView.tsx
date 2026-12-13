@@ -33,9 +33,13 @@ export default function CalendarView({
 
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('15:00');
   const [durationMinutes, setDurationMinutes] = useState(60);
+
+  useEffect(() => {
+    setDate((prev) => prev || new Date().toISOString().split('T')[0]);
+  }, []);
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);

@@ -4,12 +4,19 @@ import {
   getDocs,
   limit,
   onSnapshot,
-  orderBy,
   query,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
+import {
+  db,
+  getFirebaseAuthHeaders,
+  logFirestoreError,
+  OperationType,
+  withFirestoreTimeout,
+} from '@/lib/firebase';
+import { precheckToxicityLocal } from '@/lib/hybridAiRouter';
+import { normalizeClientMiurCode } from '@/services/userService';
 import type { ChatMessage, UserInvite, UserProfile } from '@/types';
 
 export interface SendModeratedMessageResult {
@@ -23,9 +30,16 @@ export const communityService = {
   subscribeToConversation(
     currentUid: string,
     peerUid: string,
-    onMessages: (messages: ChatMessage[]) => void
+    onMessages: (messages: ChatMessage[]) => void,
+    miurCode?: string
   ): Unsubscribe {
-    const q = query(collection(db, 'chat_messages'), orderBy('timestamp', 'asc'), limit(100));
+    const tenantCode = normalizeClientMiurCode(miurCode);
+    // Scoped strictly to caller's MIUR tenant (no composite index required; sorted client-side by rawTimestamp)
+    const q = query(
+      collection(db, 'chat_messages'),
+      where('miurCode', '==', tenantCode),
+      limit(150)
+    );
 
     return onSnapshot(
       q,
@@ -43,6 +57,7 @@ export const communityService = {
               id: docSnap.id,
               senderUid: data.senderUid,
               recipientUid: data.recipientUid,
+              miurCode: typeof data.miurCode === 'string' ? data.miurCode : tenantCode,
               text:
                 data.status === 'pending_hitl_moderator'
                   ? '[MESSAGGIO IN ATTESA DI APPROVAZIONE MODERATORE HITL]'
@@ -50,12 +65,17 @@ export const communityService = {
               encryptedPayload: data.encryptedPayload || '',
               rawTimestamp: rawTs,
               timestamp: rawTs
-                ? new Date(rawTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                ? new Date(rawTs).toLocaleTimeString('it-IT', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Europe/Rome',
+                  })
                 : 'Ora',
               status: data.status,
             });
           }
         });
+        msgs.sort((a, b) => (a.rawTimestamp || '').localeCompare(b.rawTimestamp || ''));
         onMessages(msgs);
       },
       (error) => {
@@ -67,22 +87,69 @@ export const communityService = {
   async sendModeratedMessage(
     senderUid: string,
     recipientUid: string,
-    text: string,
-    isDemoUser?: boolean
+    rawText: string,
+    isDemoUser?: boolean,
+    miurCode?: string
   ): Promise<SendModeratedMessageResult> {
-    const res = await fetch('/api/moderation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ senderUid, recipientUid, text }),
-    });
+    const text = rawText.trim().slice(0, 1000);
+    const tenantCode = normalizeClientMiurCode(miurCode);
 
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Errore durante la moderazione del messaggio');
+    // Tier-0 0ms local toxicity pre-filter avoids unnecessary cloud LLM round-trips
+    const localPrecheck = precheckToxicityLocal(text);
+    let data: {
+      id?: string;
+      status: 'published' | 'pending_hitl_moderator';
+      isToxic: boolean;
+      flaggedReason: string;
+      message: { text: string; encryptedPayload: string; timestamp: string };
+    };
+
+    if (localPrecheck.flagged) {
+      const nowIso = new Date().toISOString();
+      data = {
+        id: `msg-${Date.now()}`,
+        status: 'pending_hitl_moderator',
+        isToxic: true,
+        flaggedReason: localPrecheck.reason,
+        message: {
+          text: '[MESSAGGIO IN ATTESA DI APPROVAZIONE HITL MODERATORE]',
+          encryptedPayload: `LOCAL-TIER0-${Date.now()}`,
+          timestamp: nowIso,
+        },
+      };
+    } else if (isDemoUser) {
+      const nowIso = new Date().toISOString();
+      data = {
+        id: `msg-demo-${Date.now()}`,
+        status: 'published',
+        isToxic: false,
+        flaggedReason: '',
+        message: {
+          text,
+          encryptedPayload: `DEMO-OK-${Date.now()}`,
+          timestamp: nowIso,
+        },
+      };
+    } else {
+      const authHeaders = await getFirebaseAuthHeaders();
+      const res = await fetch('/api/moderation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ recipientUid, text }),
+      });
+
+      data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          (data as unknown as { error?: string }).error ||
+            'Errore durante la moderazione del messaggio'
+        );
+      }
     }
 
     const rawTimestamp: string = data.message?.timestamp || new Date().toISOString();
     let docId: string = data.id || `msg-${Date.now()}`;
+    const safeText = (data.message?.text || text).slice(0, 1000);
 
     if (!isDemoUser) {
       try {
@@ -90,7 +157,8 @@ export const communityService = {
           addDoc(collection(db, 'chat_messages'), {
             senderUid,
             recipientUid,
-            text: data.message.text,
+            miurCode: tenantCode,
+            text: safeText,
             encryptedPayload: data.message.encryptedPayload,
             status: data.status,
             flaggedReason: data.flaggedReason || '',
@@ -112,12 +180,14 @@ export const communityService = {
         id: docId,
         senderUid,
         recipientUid,
-        text: data.message.text,
+        miurCode: tenantCode,
+        text: safeText,
         encryptedPayload: data.message.encryptedPayload,
         rawTimestamp,
-        timestamp: new Date(rawTimestamp).toLocaleTimeString([], {
+        timestamp: new Date(rawTimestamp).toLocaleTimeString('it-IT', {
           hour: '2-digit',
           minute: '2-digit',
+          timeZone: 'Europe/Rome',
         }),
         status: data.status,
       },

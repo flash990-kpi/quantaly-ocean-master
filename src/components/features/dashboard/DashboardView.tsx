@@ -75,8 +75,12 @@ export default function DashboardView({
 
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState('');
-  const [newEventDate, setNewEventDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [newEventDate, setNewEventDate] = useState('');
   const [newEventTime, setNewEventTime] = useState('15:00');
+
+  useEffect(() => {
+    setNewEventDate((prev) => prev || new Date().toISOString().split('T')[0]);
+  }, []);
 
   const [showAddTask, setShowAddTask] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -824,11 +828,16 @@ export default function DashboardView({
                     </div>
 
                     {steps && steps.length > 0 && (
-                      <ol className="pl-6 space-y-1 text-xs text-[#9A9DA6] list-decimal">
-                        {steps.map((step, idx) => (
-                          <li key={idx}>{step}</li>
-                        ))}
-                      </ol>
+                      <div className="pl-6 space-y-1.5">
+                        <p className="text-[10px] font-medium text-[#FF6B2B] uppercase tracking-wider">
+                          Generato da IA assistiva (Art. 50 AI Act) · Dati personali oscurati · Verifica umana richiesta
+                        </p>
+                        <ol className="space-y-1 text-xs text-[#9A9DA6] list-decimal pl-4">
+                          {steps.map((step, idx) => (
+                            <li key={idx}>{step}</li>
+                          ))}
+                        </ol>
+                      </div>
                     )}
                   </div>
                 );

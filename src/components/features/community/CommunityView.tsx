@@ -50,11 +50,13 @@ export default function CommunityView({
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const userMiurCode = user.miurCode || user.schoolCode || 'BETA-SANDBOX';
+
   useEffect(() => {
     let active = true;
     setLoadingDirectory(true);
     userService
-      .listUsers(user.uid, 40)
+      .listUsers(user.uid, 40, userMiurCode)
       .then((list) => {
         if (active) setDirectory(list);
       })
@@ -64,7 +66,7 @@ export default function CommunityView({
     return () => {
       active = false;
     };
-  }, [user.uid]);
+  }, [user.uid, userMiurCode]);
 
   useEffect(() => {
     if (user.isDemoUser) return;
@@ -96,10 +98,11 @@ export default function CommunityView({
     const unsub = communityService.subscribeToConversation(
       user.uid,
       selectedPeer.uid,
-      setMessages
+      setMessages,
+      userMiurCode
     );
     return () => unsub();
-  }, [selectedPeer, user.uid, user.isDemoUser]);
+  }, [selectedPeer, user.uid, user.isDemoUser, userMiurCode]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -133,7 +136,8 @@ export default function CommunityView({
         user.uid,
         selectedPeer.uid,
         chatInput.trim(),
-        user.isDemoUser
+        user.isDemoUser,
+        userMiurCode
       );
       setChatInput('');
       if (res.isToxic) {

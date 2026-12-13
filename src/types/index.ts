@@ -27,7 +27,15 @@ export type AuroraPresetId =
   | 'forest-calm'
   | 'custom';
 
+export type NeutralVisualProfileId =
+  | 'standard'
+  | 'high-readability'
+  | 'focus-assist'
+  | 'high-contrast';
+
 export interface NeuroSettings {
+  /** Neutral technical UI preset identifier (no clinical diagnosis stored per Art. 9 GDPR & Art. 3 L. 170/2010) */
+  visualProfileId?: NeutralVisualProfileId;
   dyslexicFont: boolean;
   fontFamily?: AccessibleFontFamily;
   contrastMode: ContrastMode;
@@ -42,6 +50,7 @@ export interface NeuroSettings {
   audioPauseDuration?: number;
   letterInversionHighlight?: boolean;
   bionicReading?: boolean;
+  syllabification?: boolean; // Italian algorithmic alternating-syllable coloring
   readingLineMask?: boolean;
   colorOverlay?: IrlenOverlayMode;
   reducedMotion?: boolean;
@@ -58,12 +67,14 @@ export interface NeuroSettings {
 
 export interface UserProfile {
   uid: string;
-  userCode: string; // Permanent immutable user code (e.g. QNT-7K4M92)
+  userCode: string; // Permanent immutable user code (QNT-XXXX-XXXX CSPRNG or legacy QNT-XXXXXX)
   publicKeyJwk?: string; // ECDH P-256 public key for E2EE chat
   email: string;
   displayName: string;
   photoURL?: string;
   schoolName: string;
+  schoolCode?: string; // Codice Meccanografico MIUR (e.g. MITF01000X)
+  miurCode?: string; // Normalized multi-tenant isolation key (MIUR code or 'BETA-SANDBOX')
   role: UserRole;
   qntTokens: number;
   level: number;
@@ -74,6 +85,10 @@ export interface UserProfile {
   language?: string;
   displayAge?: number;
   bio?: string;
+  /** Art. 8 GDPR & Art. 2-quinquies D.Lgs. 196/2003 (14-year threshold in Italy) */
+  ageBracket?: '14_plus' | 'under_14';
+  parentalConsentDeclared?: boolean;
+  ageVerifiedAt?: string;
   isDemoUser?: boolean;
   neuroSettings?: NeuroSettings;
 }
@@ -91,6 +106,7 @@ export type AppTabId =
   | 'quizzes'
   | 'awards'
   | 'profile'
+  | 'pitch'
   | 'legal';
 
 export interface LegalPolicySection {
@@ -154,6 +170,8 @@ export interface EncryptedDirectMessage {
   ciphertextB64: string;
   ivB64: string;
   senderPublicKeyJwk?: string;
+  ephemeralPublicKeyJwk?: string; // Per-message ECDH ephemeral key for Forward Secrecy (v3)
+  protocolVersion?: 'v1' | 'v3-ephemeral';
   algorithm: 'ECDH-P256-AES-256-GCM';
   createdAtMs: number;
   timestamp: string;
@@ -188,9 +206,29 @@ export interface MarketplaceItem {
   pdfDataUrl?: string;
   pdfFileName?: string;
   pdfFileSize?: string;
+  extractedText?: string;
+  contentHash?: string; // SHA-256 content fingerprint preventing duplicate upload farming
+  hasPrivateContent?: boolean; // True when PDF/full text is paywall-gated in marketplace_contents/{id}
   purchasedAt?: string;
   createdAt?: string;
   verifiedByPeer: boolean;
+}
+
+export interface VaultItemRecord {
+  itemId: string;
+  title: string;
+  subject?: string;
+  type?: MarketplaceItemType;
+  author?: string;
+  priceQnt?: number;
+  purchasedAt: string;
+  extractedText?: string;
+  convertedAt?: string;
+  convertedProfileSummary?: string;
+  convertedPdfFileName?: string;
+  convertedPdfDataUrl?: string;
+  convertedPageCount?: number;
+  convertedSettings?: Partial<NeuroSettings>;
 }
 
 export type NewMarketplaceItemInput = Omit<
@@ -214,6 +252,7 @@ export interface MeetRoom {
   title: string;
   hostUid: string;
   hostName: string;
+  miurCode?: string;
   meetUri: string;
   syncedWithGoogleMeet: boolean;
   status: 'live' | 'ended';
@@ -226,6 +265,7 @@ export interface MeetRoomMessage {
   senderUid: string;
   senderName: string;
   senderRole?: UserRole;
+  miurCode?: string;
   text: string;
   timestamp: string;
   createdAtMs: number;
@@ -267,6 +307,7 @@ export interface ChatMessage {
   id: string;
   senderUid: string;
   recipientUid: string;
+  miurCode?: string;
   text: string;
   encryptedPayload: string;
   timestamp: string;
@@ -318,7 +359,8 @@ export interface StemQuestion {
   category?: string;
   question: string;
   options: string[];
-  correctOption: number;
+  /** Never transmitted by server in v3.0 server-authoritative Awards; populated only in post-match review */
+  correctOption?: number;
 }
 
 export interface WallSphere {

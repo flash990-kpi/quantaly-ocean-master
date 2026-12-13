@@ -6,12 +6,14 @@ import { userService, type PublicUserSummary } from '@/services/userService';
 
 interface UserSearchModalProps {
   currentUserUid?: string;
+  currentUserMiurCode?: string;
   onClose: () => void;
   onSendInvite: (targetUidOrEmail: string, name: string) => void;
 }
 
 export default function UserSearchModal({
   currentUserUid,
+  currentUserMiurCode,
   onClose,
   onSendInvite,
 }: UserSearchModalProps) {
@@ -29,7 +31,7 @@ export default function UserSearchModal({
     setLoading(true);
     setHasSearched(true);
     try {
-      const users = await userService.listUsers(currentUserUid, 40);
+      const users = await userService.listUsers(currentUserUid, 40, currentUserMiurCode);
       const filtered = users.filter(
         (u) =>
           u.displayName.toLowerCase().includes(q) ||

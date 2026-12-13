@@ -1,24 +1,33 @@
 import {
   collection,
   doc,
-  getDocs,
+  getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
-  setDoc,
 } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
+import {
+  db,
+  getFirebaseAuthHeaders,
+  logFirestoreError,
+  OperationType,
+  withFirestoreTimeout,
+} from '@/lib/firebase';
 import { INITIAL_MARKETPLACE_ITEMS } from '@/config/defaults';
+import { localVaultDb } from '@/lib/localVaultDb';
 import type {
   MarketplaceItem,
   NewMarketplaceItemInput,
   TokenTransaction,
   UserProfile,
+  VaultItemRecord,
 } from '@/types';
 
-const LOCAL_CATALOG_KEY = 'quantaly_marketplace_catalog_v2';
+const LOCAL_CATALOG_KEY = 'quantaly_marketplace_catalog_v3';
 const LOCAL_PURCHASES_KEY = 'quantaly_marketplace_purchases_v2';
+const LOCAL_VAULT_META_KEY = 'quantaly_marketplace_vault_meta_v3';
+const LOCAL_HASH_INDEX_KEY = 'quantaly_marketplace_hashes_v3';
 
 function readLocal<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -39,36 +48,36 @@ function writeLocal<T>(key: string, value: T): void {
   }
 }
 
-function compactCatalogForStorage(items: MarketplaceItem[]): MarketplaceItem[] {
-  return items.map((item) => ({
-    ...item,
-    pdfDataUrl: item.pdfDataUrl && item.pdfDataUrl.length < 350_000 ? item.pdfDataUrl : undefined,
-  }));
+/**
+ * Strips heavy Base64 PDF blobs and full extracted text from catalog metadata lists
+ * so catalog subscriptions stay ultra-lightweight (~1 KB/item instead of ~650 KB/item).
+ */
+function stripCatalogHeavyFields(item: MarketplaceItem): MarketplaceItem {
+  const { pdfDataUrl: _pdf, extractedText: _txt, ...lightweight } = item;
+  void _pdf;
+  void _txt;
+  return {
+    ...lightweight,
+    hasPrivateContent: Boolean(item.hasPrivateContent || item.pdfDataUrl || item.extractedText),
+  };
+}
+
+/**
+ * Computes a deterministic SHA-256 fingerprint for demo/local duplicate prevention.
+ * For authenticated users, the authoritative SHA-256 deduplication runs server-side in /api/marketplace/publish.
+ */
+async function computeContentHash(material: string): Promise<string> {
+  const normalized = material.trim();
+  if (!normalized || typeof crypto === 'undefined' || !crypto.subtle) {
+    return '';
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export const marketplaceService = {
-  async ensureSeededCatalog(): Promise<void> {
-    try {
-      const snap = await withFirestoreTimeout(getDocs(collection(db, 'marketplace_items')), 3000);
-      if (snap.empty) {
-        await withFirestoreTimeout(
-          Promise.all(
-            INITIAL_MARKETPLACE_ITEMS.map((item) =>
-              setDoc(doc(db, 'marketplace_items', item.id), {
-                ...item,
-                salesCount: item.reviewsCount ?? 0,
-                createdAt: new Date().toISOString(),
-              })
-            )
-          ),
-          3000
-        );
-      }
-    } catch (error) {
-      logFirestoreError(error, OperationType.WRITE, 'marketplace_items');
-    }
-  },
-
   subscribeCatalog(
     isDemoUser: boolean | undefined,
     onData: (items: MarketplaceItem[]) => void
@@ -80,31 +89,82 @@ export const marketplaceService = {
       return () => {};
     }
 
-    void this.ensureSeededCatalog();
-
-    const q = query(collection(db, 'marketplace_items'), orderBy('createdAt', 'desc'));
+    // Bounded query (limit 60) fetching strictly lightweight metadata (zero Base64 PDF egress)
+    const q = query(collection(db, 'marketplace_items'), orderBy('createdAt', 'desc'), limit(60));
     return onSnapshot(
       q,
       (snap) => {
-        if (snap.empty) return;
-        const remoteItems = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<MarketplaceItem, 'id'>),
-        }));
-        // Merge any locally cached items not yet acknowledged by Firestore
-        const cached = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, []);
-        const remoteIds = new Set(remoteItems.map((r) => r.id));
-        const localOnly = cached.filter(
-          (c) => !remoteIds.has(c.id) && !INITIAL_MARKETPLACE_ITEMS.some((init) => init.id === c.id)
-        );
-        const merged = [...localOnly, ...remoteItems];
-        writeLocal(LOCAL_CATALOG_KEY, compactCatalogForStorage(merged));
+        if (snap.empty) {
+          onData(INITIAL_MARKETPLACE_ITEMS);
+          return;
+        }
+        const remoteItems = snap.docs.map((d) => {
+          const raw = { id: d.id, ...(d.data() as Omit<MarketplaceItem, 'id'>) };
+          return stripCatalogHeavyFields(raw);
+        });
+        const merged =
+          remoteItems.length > 0
+            ? [
+                ...remoteItems,
+                ...INITIAL_MARKETPLACE_ITEMS.filter(
+                  (seed) => !remoteItems.some((r) => r.id === seed.id)
+                ),
+              ]
+            : INITIAL_MARKETPLACE_ITEMS;
+        writeLocal(LOCAL_CATALOG_KEY, merged);
         onData(merged);
       },
       (error) => {
         logFirestoreError(error, OperationType.LIST, 'marketplace_items');
       }
     );
+  },
+
+  /**
+   * Fetches paywall-gated private PDF & extracted text from `marketplace_contents/{itemId}`
+   * ONLY after ownership/purchase is verified by Firestore Security Rules, with IndexedDB caching.
+   */
+  async fetchUnlockedContent(
+    itemId: string,
+    isDemoUser: boolean | undefined
+  ): Promise<{ pdfDataUrl?: string; extractedText?: string } | null> {
+    if (!itemId) return null;
+
+    // 1. Check Local-First IndexedDB cache first (0ms offline hit)
+    const cached = await localVaultDb.getPrivateContent(itemId);
+    if (cached && (cached.pdfDataUrl || cached.extractedText)) {
+      return {
+        pdfDataUrl: cached.pdfDataUrl,
+        extractedText: cached.extractedText,
+      };
+    }
+
+    if (isDemoUser) return null;
+
+    try {
+      const contentSnap = await withFirestoreTimeout(
+        getDoc(doc(db, 'marketplace_contents', itemId)),
+        3500
+      );
+      if (contentSnap.exists()) {
+        const d = contentSnap.data() as { pdfDataUrl?: string; extractedText?: string };
+        if (d.pdfDataUrl || d.extractedText) {
+          await localVaultDb.savePrivateContent({
+            itemId,
+            pdfDataUrl: d.pdfDataUrl,
+            extractedText: d.extractedText,
+          });
+          return {
+            pdfDataUrl: d.pdfDataUrl,
+            extractedText: d.extractedText,
+          };
+        }
+      }
+    } catch (error) {
+      logFirestoreError(error, OperationType.GET, `marketplace_contents/${itemId}`);
+    }
+
+    return null;
   },
 
   subscribePurchasedIds(
@@ -136,178 +196,322 @@ export const marketplaceService = {
     );
   },
 
+  subscribeVaultRecords(
+    uid: string,
+    isDemoUser: boolean | undefined,
+    onData: (records: Record<string, VaultItemRecord>) => void
+  ): () => void {
+    const localMetaKey = `${LOCAL_VAULT_META_KEY}_${uid || 'guest'}`;
+    const localMeta = readLocal<Record<string, VaultItemRecord>>(localMetaKey, {});
+
+    const hydrateAndEmit = async (baseMap: Record<string, VaultItemRecord>) => {
+      const idbBlobs = await localVaultDb.listVaultBlobsForUser(uid || 'guest');
+      const hydrated: Record<string, VaultItemRecord> = { ...baseMap };
+      for (const [itemId, blob] of Object.entries(idbBlobs)) {
+        const prev = hydrated[itemId];
+        hydrated[itemId] = {
+          ...(prev || {
+            itemId,
+            title: 'Risorsa sbloccata',
+            purchasedAt: new Date(blob.updatedAt).toISOString(),
+          }),
+          extractedText: blob.extractedText || prev?.extractedText,
+          convertedPdfDataUrl: blob.convertedPdfDataUrl || prev?.convertedPdfDataUrl,
+          convertedPdfFileName: blob.convertedPdfFileName || prev?.convertedPdfFileName,
+          convertedPageCount: blob.convertedPageCount ?? prev?.convertedPageCount,
+          convertedProfileSummary: blob.convertedProfileSummary || prev?.convertedProfileSummary,
+          convertedAt: blob.convertedAt || prev?.convertedAt,
+        };
+      }
+      onData(hydrated);
+    };
+
+    void hydrateAndEmit(localMeta);
+
+    if (isDemoUser || !uid) {
+      return () => {};
+    }
+
+    return onSnapshot(
+      collection(db, `users/${uid}/purchases`),
+      (snap) => {
+        const cached = readLocal<Record<string, VaultItemRecord>>(localMetaKey, {});
+        const merged: Record<string, VaultItemRecord> = { ...cached };
+        snap.docs.forEach((d) => {
+          const remote = d.data() as Partial<VaultItemRecord>;
+          const prev = merged[d.id];
+          merged[d.id] = {
+            itemId: d.id,
+            title: remote.title || prev?.title || 'Risorsa sbloccata',
+            subject: remote.subject || prev?.subject,
+            type: remote.type || prev?.type,
+            author: remote.author || prev?.author,
+            priceQnt: remote.priceQnt ?? prev?.priceQnt,
+            purchasedAt: remote.purchasedAt || prev?.purchasedAt || new Date().toISOString(),
+            extractedText: remote.extractedText || prev?.extractedText,
+            convertedAt: remote.convertedAt || prev?.convertedAt,
+            convertedProfileSummary:
+              remote.convertedProfileSummary || prev?.convertedProfileSummary,
+            convertedPdfFileName: remote.convertedPdfFileName || prev?.convertedPdfFileName,
+            convertedPdfDataUrl: remote.convertedPdfDataUrl || prev?.convertedPdfDataUrl,
+            convertedPageCount: remote.convertedPageCount ?? prev?.convertedPageCount,
+            convertedSettings: remote.convertedSettings || prev?.convertedSettings,
+          };
+        });
+        const compactMeta: Record<string, VaultItemRecord> = {};
+        for (const [k, rec] of Object.entries(merged)) {
+          const { convertedPdfDataUrl: _pdf, ...metaOnly } = rec;
+          void _pdf;
+          compactMeta[k] = metaOnly;
+        }
+        writeLocal(localMetaKey, compactMeta);
+        void hydrateAndEmit(merged);
+      },
+      (error) => {
+        logFirestoreError(error, OperationType.LIST, `users/${uid}/purchases`);
+      }
+    );
+  },
+
+  /**
+   * Persists locally converted BES/DSA accessible PDFs and metadata strictly on-device
+   * (IndexedDB + compact localStorage index). Firestore `users/{uid}/purchases` is
+   * server-authoritative and read-only from the client in Quantaly v3.1.
+   */
+  async saveVaultRecord(
+    uid: string,
+    _isDemoUser: boolean | undefined,
+    record: VaultItemRecord
+  ): Promise<VaultItemRecord> {
+    void _isDemoUser;
+    const ownerKey = uid || 'guest';
+    const localMetaKey = `${LOCAL_VAULT_META_KEY}_${ownerKey}`;
+    const existing = readLocal<Record<string, VaultItemRecord>>(localMetaKey, {});
+    const mergedRecord: VaultItemRecord = {
+      ...(existing[record.itemId] || {}),
+      ...record,
+    };
+
+    await localVaultDb.saveVaultBlob({
+      uid: ownerKey,
+      itemId: mergedRecord.itemId,
+      extractedText: mergedRecord.extractedText,
+      convertedPdfDataUrl: mergedRecord.convertedPdfDataUrl,
+      convertedPdfFileName: mergedRecord.convertedPdfFileName,
+      convertedPageCount: mergedRecord.convertedPageCount,
+      convertedProfileSummary: mergedRecord.convertedProfileSummary,
+      convertedAt: mergedRecord.convertedAt,
+    });
+
+    const { convertedPdfDataUrl: _pdf, ...compactMetaOnly } = mergedRecord;
+    void _pdf;
+    writeLocal(localMetaKey, {
+      ...existing,
+      [record.itemId]: compactMetaOnly,
+    });
+
+    return mergedRecord;
+  },
+
+  /**
+   * Publishes a Marketplace item via Server-Authoritative `POST /api/marketplace/publish`
+   * (Firebase ID Token verified + SHA-256 anti-duplicate + +50 $QNT via Admin SDK).
+   */
   async publishItem(
     user: UserProfile,
     input: NewMarketplaceItemInput
-  ): Promise<MarketplaceItem> {
-    const id = `mp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const createdAt = new Date().toISOString();
-    // Firestore 1 MiB document limit; keep PDF payload if within 650 KB
-    const safePdfDataUrl =
-      input.pdfDataUrl && input.pdfDataUrl.length < 650_000 ? input.pdfDataUrl : undefined;
+  ): Promise<{
+    item: MarketplaceItem;
+    newBalance: number;
+    rewardTransaction: TokenTransaction;
+  }> {
+    if (user.isDemoUser) {
+      const id = `mp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdAt = new Date().toISOString();
+      const hashSource =
+        input.pdfDataUrl ||
+        input.extractedText ||
+        `${input.title}::${input.previewText}::${input.description}`;
+      const contentHash = await computeContentHash(hashSource);
 
-    const newItem: MarketplaceItem = {
-      id,
-      ...input,
-      pdfDataUrl: input.pdfDataUrl,
-      rating: 5.0,
-      reviewsCount: 0,
-      salesCount: 0,
-      verifiedByPeer: true,
-      createdAt,
-    };
-
-    // Always persist locally first so the UI updates immediately without ever freezing
-    const existing = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, INITIAL_MARKETPLACE_ITEMS);
-    writeLocal(LOCAL_CATALOG_KEY, compactCatalogForStorage([newItem, ...existing]));
-
-    if (!user.isDemoUser) {
-      try {
-        await withFirestoreTimeout(
-          setDoc(doc(db, 'marketplace_items', id), {
-            title: newItem.title,
-            author: newItem.author,
-            authorUid: newItem.authorUid,
-            school: newItem.school,
-            subject: newItem.subject,
-            priceQnt: newItem.priceQnt,
-            rating: newItem.rating,
-            reviewsCount: newItem.reviewsCount,
-            salesCount: 0,
-            description: newItem.description,
-            type: newItem.type,
-            previewText: newItem.previewText,
-            verifiedByPeer: true,
-            createdAt,
-            ...(newItem.pdfFileName ? { pdfFileName: newItem.pdfFileName } : {}),
-            ...(newItem.pdfFileSize ? { pdfFileSize: newItem.pdfFileSize } : {}),
-            ...(safePdfDataUrl ? { pdfDataUrl: safePdfDataUrl } : {}),
-            ...(newItem.driveFileUrl ? { driveFileUrl: newItem.driveFileUrl } : {}),
-          }),
-          3000
-        );
-      } catch (error) {
-        // Log sync notice, but do not freeze or lose the user's published item
-        logFirestoreError(error, OperationType.CREATE, `marketplace_items/${id}`);
+      if (contentHash) {
+        const localHashes = readLocal<string[]>(LOCAL_HASH_INDEX_KEY, []);
+        if (localHashes.includes(contentHash)) {
+          throw new Error(
+            'Questo documento risulta già pubblicato nel Marketplace (controllo anti-duplicati SHA-256).'
+          );
+        }
+        writeLocal(LOCAL_HASH_INDEX_KEY, [...localHashes.slice(-200), contentHash]);
       }
+
+      const hasPrivateContent = Boolean(input.pdfDataUrl || input.extractedText);
+      if (hasPrivateContent) {
+        await localVaultDb.savePrivateContent({
+          itemId: id,
+          pdfDataUrl: input.pdfDataUrl,
+          extractedText: input.extractedText,
+        });
+      }
+
+      const item: MarketplaceItem = {
+        id,
+        title: input.title,
+        author: input.author,
+        authorUid: input.authorUid,
+        school: input.school,
+        subject: input.subject,
+        priceQnt: input.priceQnt,
+        rating: 5.0,
+        reviewsCount: 0,
+        salesCount: 0,
+        description: input.description,
+        type: input.type,
+        previewText: input.previewText.slice(0, 240),
+        pdfFileName: input.pdfFileName,
+        pdfFileSize: input.pdfFileSize,
+        driveFileUrl: input.driveFileUrl,
+        contentHash: contentHash || undefined,
+        hasPrivateContent,
+        verifiedByPeer: true,
+        createdAt,
+      };
+
+      const existing = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, INITIAL_MARKETPLACE_ITEMS);
+      writeLocal(LOCAL_CATALOG_KEY, [item, ...existing]);
+
+      const newBalance = user.qntTokens + 50;
+      const rewardTransaction: TokenTransaction = {
+        id: `tx-pub-demo-${Date.now()}`,
+        type: 'credit',
+        amount: 50,
+        reason: `Pubblicazione appunti "${item.title}"`,
+        balanceAfter: newBalance,
+        itemId: item.id,
+        timestamp: createdAt,
+      };
+      return { item, newBalance, rewardTransaction };
     }
 
-    return newItem;
+    const authHeaders = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/marketplace/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({
+        title: input.title,
+        author: input.author,
+        school: input.school,
+        subject: input.subject,
+        priceQnt: input.priceQnt,
+        description: input.description,
+        type: input.type,
+        previewText: input.previewText,
+        pdfFileName: input.pdfFileName,
+        pdfFileSize: input.pdfFileSize,
+        driveFileUrl: input.driveFileUrl,
+        pdfDataUrl: input.pdfDataUrl,
+        extractedText: input.extractedText,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || `Pubblicazione rifiutata dal server (${res.status})`);
+    }
+
+    const createdItem = stripCatalogHeavyFields(data.item as MarketplaceItem);
+
+    if (input.pdfDataUrl || input.extractedText) {
+      await localVaultDb.savePrivateContent({
+        itemId: createdItem.id,
+        pdfDataUrl: input.pdfDataUrl,
+        extractedText: input.extractedText,
+      });
+    }
+
+    const existing = readLocal<MarketplaceItem[]>(LOCAL_CATALOG_KEY, INITIAL_MARKETPLACE_ITEMS);
+    writeLocal(LOCAL_CATALOG_KEY, [createdItem, ...existing.filter((i) => i.id !== createdItem.id)]);
+
+    return {
+      item: createdItem,
+      newBalance: typeof data.newBalance === 'number' ? data.newBalance : user.qntTokens + 50,
+      rewardTransaction: data.rewardTransaction as TokenTransaction,
+    };
   },
 
+  /**
+   * Executes an atomic purchase strictly via Server-Authoritative `POST /api/marketplace/buy`
+   * (Firebase ID Token verified + Admin SDK transaction + distributed sales shards).
+   */
   async purchaseItem(params: {
     buyer: UserProfile;
     item: MarketplaceItem;
   }): Promise<{ newBalance: number; transaction: TokenTransaction }> {
     const { buyer, item } = params;
-    const txId = `tx-buy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const timestamp = new Date().toISOString();
     const localKey = `${LOCAL_PURCHASES_KEY}_${buyer.uid || 'guest'}`;
-
-    if (buyer.qntTokens < item.priceQnt) {
-      throw new Error(`Saldo insufficiente: servono ${item.priceQnt} $QNT.`);
-    }
 
     const existingLocalPurchases = readLocal<string[]>(localKey, []);
     if (existingLocalPurchases.includes(item.id)) {
       throw new Error('Hai già sbloccato questa risorsa.');
     }
 
-    const fallbackBalance = buyer.qntTokens - item.priceQnt;
-    const fallbackTx: TokenTransaction = {
-      id: txId,
-      type: 'debit',
-      amount: item.priceQnt,
-      reason: `Acquisto: ${item.title}`,
-      balanceAfter: fallbackBalance,
-      itemId: item.id,
-      counterparty: item.author,
-      timestamp,
+    const recordLocalVaultEntry = (purchasedAt: string) => {
+      const vaultKey = `${LOCAL_VAULT_META_KEY}_${buyer.uid || 'guest'}`;
+      const existingVault = readLocal<Record<string, VaultItemRecord>>(vaultKey, {});
+      writeLocal(vaultKey, {
+        ...existingVault,
+        [item.id]: {
+          ...(existingVault[item.id] || {}),
+          itemId: item.id,
+          title: item.title,
+          subject: item.subject,
+          type: item.type,
+          author: item.author,
+          priceQnt: item.priceQnt,
+          purchasedAt,
+        },
+      });
     };
 
     if (buyer.isDemoUser) {
-      writeLocal(localKey, [...existingLocalPurchases, item.id]);
-      return { newBalance: fallbackBalance, transaction: fallbackTx };
-    }
-
-    const buyerRef = doc(db, 'users', buyer.uid);
-    const purchaseRef = doc(db, `users/${buyer.uid}/purchases`, item.id);
-    const buyerTxRef = doc(db, `users/${buyer.uid}/transactions`, txId);
-    const itemRef = doc(db, 'marketplace_items', item.id);
-
-    try {
-      const newBalance = await withFirestoreTimeout(
-        runTransaction(db, async (tx) => {
-          const [buyerSnap, purchaseSnap, itemSnap] = await Promise.all([
-            tx.get(buyerRef),
-            tx.get(purchaseRef),
-            tx.get(itemRef),
-          ]);
-
-          if (purchaseSnap.exists()) {
-            throw new Error('Hai già sbloccato questa risorsa.');
-          }
-
-          const liveBalance =
-            buyerSnap.exists() && typeof buyerSnap.data().qntTokens === 'number'
-              ? (buyerSnap.data().qntTokens as number)
-              : buyer.qntTokens;
-
-          if (liveBalance < item.priceQnt) {
-            throw new Error(`Saldo insufficiente: hai ${liveBalance} $QNT.`);
-          }
-
-          const updatedBalance = liveBalance - item.priceQnt;
-
-          tx.set(buyerRef, { qntTokens: updatedBalance }, { merge: true });
-          tx.set(purchaseRef, {
-            itemId: item.id,
-            title: item.title,
-            priceQnt: item.priceQnt,
-            author: item.author,
-            purchasedAt: timestamp,
-          });
-          tx.set(buyerTxRef, {
-            type: 'debit',
-            amount: item.priceQnt,
-            reason: `Acquisto: ${item.title}`,
-            balanceAfter: updatedBalance,
-            itemId: item.id,
-            counterparty: item.author,
-            timestamp,
-          });
-
-          if (itemSnap.exists()) {
-            const prevSales =
-              typeof itemSnap.data().salesCount === 'number'
-                ? (itemSnap.data().salesCount as number)
-                : 0;
-            tx.update(itemRef, { salesCount: prevSales + 1 });
-          }
-
-          return updatedBalance;
-        }),
-        3500
-      );
-
-      writeLocal(localKey, [...existingLocalPurchases, item.id]);
-
-      return {
-        newBalance,
-        transaction: {
-          ...fallbackTx,
-          balanceAfter: newBalance,
-        },
-      };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : '';
-      if (msg.includes('Saldo insufficiente') || msg.includes('già sbloccato')) {
-        throw error;
+      if (buyer.qntTokens < item.priceQnt) {
+        throw new Error(`Saldo insufficiente: servono ${item.priceQnt} $QNT.`);
       }
-      // Network/Firestore timeout fallback: unlock immediately and keep balance consistent
-      logFirestoreError(error, OperationType.WRITE, `users/${buyer.uid}/purchases/${item.id}`);
+      const timestamp = new Date().toISOString();
+      const newBalance = buyer.qntTokens - item.priceQnt;
+      const demoTx: TokenTransaction = {
+        id: `tx-buy-demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'debit',
+        amount: item.priceQnt,
+        reason: `Acquisto: ${item.title}`,
+        balanceAfter: newBalance,
+        itemId: item.id,
+        counterparty: item.author,
+        timestamp,
+      };
       writeLocal(localKey, [...existingLocalPurchases, item.id]);
-      return { newBalance: fallbackBalance, transaction: fallbackTx };
+      recordLocalVaultEntry(timestamp);
+      return { newBalance, transaction: demoTx };
     }
+
+    const authHeaders = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/marketplace/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({ itemId: item.id }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || `Transazione rifiutata dal server (${res.status})`);
+    }
+
+    const purchasedAt = typeof data.purchasedAt === 'string' ? data.purchasedAt : new Date().toISOString();
+    writeLocal(localKey, Array.from(new Set([...existingLocalPurchases, item.id])));
+    recordLocalVaultEntry(purchasedAt);
+
+    return {
+      newBalance: typeof data.newBalance === 'number' ? data.newBalance : buyer.qntTokens - item.priceQnt,
+      transaction: data.transaction as TokenTransaction,
+    };
   },
 };

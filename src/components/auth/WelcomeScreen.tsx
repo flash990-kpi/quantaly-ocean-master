@@ -12,13 +12,14 @@ import {
   setCachedAccessToken,
 } from '@/lib/firebase';
 import { derivePermanentUserCode } from '@/lib/cryptoE2E';
-import { userService } from '@/services/userService';
+import { normalizeClientMiurCode, userService } from '@/services/userService';
+import { legalService } from '@/services/legalService';
 import Link from 'next/link';
 import { APP_LOGO_PATH, DEFAULT_NEURO_SETTINGS, DEFAULT_SCHOOL_NAME } from '@/config/defaults';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import type { UserProfile, UserRole } from '@/types';
-import { Mail, Lock, User, School, AlertCircle, ArrowRight } from 'lucide-react';
+import { Mail, Lock, User, School, AlertCircle, ArrowRight, ShieldCheck, Building2 } from 'lucide-react';
 
 interface WelcomeScreenProps {
   onLoginSuccess: (user: UserProfile) => void;
@@ -32,8 +33,16 @@ function buildBaseProfile(
     photoURL?: string | null;
   },
   fallbackEmail = '',
-  overrides?: { displayName?: string; schoolName?: string; role?: UserRole }
+  overrides?: {
+    displayName?: string;
+    schoolName?: string;
+    miurCode?: string;
+    role?: UserRole;
+    ageBracket?: '14_plus' | 'under_14';
+    parentalConsentDeclared?: boolean;
+  }
 ): UserProfile {
+  const normalizedMiur = normalizeClientMiurCode(overrides?.miurCode);
   return {
     uid: fbUser.uid,
     userCode: derivePermanentUserCode(fbUser.uid),
@@ -44,7 +53,12 @@ function buildBaseProfile(
       (fbUser.email ? fbUser.email.split('@')[0] : 'Utente Quantaly'),
     photoURL: fbUser.photoURL || undefined,
     schoolName: overrides?.schoolName || DEFAULT_SCHOOL_NAME,
+    schoolCode: normalizedMiur,
+    miurCode: normalizedMiur,
     role: overrides?.role || 'student',
+    ageBracket: overrides?.ageBracket,
+    parentalConsentDeclared: overrides?.parentalConsentDeclared,
+    ageVerifiedAt: overrides?.ageBracket ? new Date().toISOString() : undefined,
     qntTokens: 250,
     level: 1,
     badges: ['Membro Quantaly'],
@@ -58,7 +72,11 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [schoolName, setSchoolName] = useState(DEFAULT_SCHOOL_NAME);
+  const [miurCode, setMiurCode] = useState('');
   const [role, setRole] = useState<UserRole>('student');
+  // Art. 8 GDPR & Art. 2-quinquies D.Lgs. 196/2003 (14-year Italian digital age of consent)
+  const [ageBracket, setAgeBracket] = useState<'14_plus' | 'under_14'>('14_plus');
+  const [parentalConsentDeclared, setParentalConsentDeclared] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -99,9 +117,24 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
     };
   }, [onLoginSuccess]);
 
+  const validateAgeGate = (): boolean => {
+    if (ageBracket === 'under_14' && !parentalConsentDeclared) {
+      setErrorMsg(
+        'Per utenti con meno di 14 anni è obbligatoria l’autorizzazione di un genitore o tutore legale (Art. 8 GDPR e Art. 2-quinquies D.Lgs. 196/2003).'
+      );
+      return false;
+    }
+    return true;
+  };
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (authMode === 'register' && !validateAgeGate()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -114,7 +147,10 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           buildBaseProfile(userCred.user, email.trim(), {
             displayName: displayName.trim(),
             schoolName: schoolName.trim() || DEFAULT_SCHOOL_NAME,
+            miurCode: miurCode.trim() || 'BETA-SANDBOX',
             role,
+            ageBracket,
+            parentalConsentDeclared: ageBracket === 'under_14' ? parentalConsentDeclared : true,
           })
         );
         onLoginSuccess(profile);
@@ -145,11 +181,20 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
+    if (!validateAgeGate()) {
+      return;
+    }
     setLoading(true);
     try {
       const { user: fbUser } = await signInWithGoogleWorkspace();
       if (fbUser) {
-        const profile = await userService.syncProfile(buildBaseProfile(fbUser));
+        const profile = await userService.syncProfile(
+          buildBaseProfile(fbUser, '', {
+            miurCode: miurCode.trim() || 'BETA-SANDBOX',
+            ageBracket,
+            parentalConsentDeclared: ageBracket === 'under_14' ? parentalConsentDeclared : true,
+          })
+        );
         onLoginSuccess(profile);
       }
     } catch (err: unknown) {
@@ -176,7 +221,10 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
       email: 'ospite@quantaly.edu',
       displayName: 'Studente Ospite',
       schoolName: DEFAULT_SCHOOL_NAME,
+      schoolCode: 'BETA-SANDBOX',
+      miurCode: 'BETA-SANDBOX',
       role: 'student',
+      ageBracket: '14_plus',
       qntTokens: 1250,
       level: 3,
       badges: ['Accesso Rapido'],
@@ -220,7 +268,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           <p className="text-base text-[#9A9DA6] leading-relaxed">
             Gestisci Classroom, Calendar, Tasks, Google Meet e Drive da una console pulita. Comunica
             con crittografia end-to-end tramite il tuo codice utente permanente e personalizza
-            l’interfaccia con gli strumenti avanzati BES/DSA.
+            l’interfaccia con gli strumenti compensativi digitali.
           </p>
 
           <div className="grid grid-cols-3 gap-6 pt-6 border-t border-[#1E2026]">
@@ -246,16 +294,28 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
         </div>
 
         <div className="relative z-10 flex items-center justify-between gap-4 text-xs text-[#6B6E77]">
-          <span>Quantaly EdTech · Accessibilità BES/DSA integrata · Firebase & Google</span>
-          <Link href="/privacy" className="text-[#9A9DA6] hover:text-white transition-colors">
-            Privacy & Cookie Policy
-          </Link>
+          <span>Quantaly EdTech v3.1 · Tutela Minori (Art. 8 GDPR) · Accessibilità L. 4/2004</span>
+          <div className="flex items-center gap-4 shrink-0">
+            <Link href="/pitch" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium transition-colors whitespace-nowrap">
+              Pitch & PDF
+            </Link>
+            <Link href="/privacy" className="text-[#9A9DA6] hover:text-white transition-colors whitespace-nowrap">
+              Privacy & Cookie Policy
+            </Link>
+            <button
+              type="button"
+              onClick={() => legalService.openCookieConsentBanner()}
+              className="text-[#9A9DA6] hover:text-white transition-colors whitespace-nowrap"
+            >
+              Rivedi scelte cookie
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Right Authentication Panel */}
       <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center items-center px-5 py-8 sm:px-12 bg-[#000000]">
-        <div className="w-full max-w-md space-y-7">
+        <div className="w-full max-w-md space-y-6">
           <div className="flex items-center justify-between gap-3 lg:hidden">
             <div className="flex items-center gap-3 min-w-0">
               <img
@@ -279,13 +339,71 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             </h2>
             <p className="text-sm text-[#9A9DA6]">
               {authMode === 'login'
-                ? 'Usa Google Workspace per sincronizzare subito Classroom, Calendar, Tasks e Google Meet.'
+                ? 'Usa Google Workspace per sincronizzare Classroom, Calendar, Tasks e Google Meet in sicurezza.'
                 : 'Riceverai subito il tuo codice utente permanente per la Chat E2EE.'}
             </p>
           </div>
 
+          {/* Mandatory Italian Minor Age Gate (Art. 8 GDPR & Art. 2-quinquies D.Lgs. 196/2003) */}
+          <div className="p-3.5 rounded-xl bg-[#0D0E10] border border-[#222429] space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-white">
+              <ShieldCheck className="w-4 h-4 text-[#FF6B2B] flex-shrink-0" />
+              <span>Tutela minori · Verifica età (Art. 2-quinquies Codice Privacy)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setAgeBracket('14_plus');
+                  setErrorMsg(null);
+                }}
+                className={`px-3 py-2 rounded-lg border font-medium transition-colors text-center ${
+                  ageBracket === '14_plus'
+                    ? 'bg-[#1A120E] border-[#FF6B2B] text-white'
+                    : 'bg-[#050506] border-[#222429] text-[#9A9DA6] hover:text-white'
+                }`}
+              >
+                Ho 14 anni o più
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAgeBracket('under_14');
+                  setErrorMsg(null);
+                }}
+                className={`px-3 py-2 rounded-lg border font-medium transition-colors text-center ${
+                  ageBracket === 'under_14'
+                    ? 'bg-[#1A120E] border-[#FF6B2B] text-white'
+                    : 'bg-[#050506] border-[#222429] text-[#9A9DA6] hover:text-white'
+                }`}
+              >
+                Ho meno di 14 anni
+              </button>
+            </div>
+            {ageBracket === 'under_14' && (
+              <label className="flex items-start gap-2.5 text-[11px] text-[#CBD5E1] leading-relaxed cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={parentalConsentDeclared}
+                  onChange={(e) => setParentalConsentDeclared(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-[#FF6B2B] flex-shrink-0"
+                />
+                <span>
+                  Confermo che un genitore o tutore legale ha letto l’
+                  <Link href="/privacy" className="text-[#FF6B2B] underline">
+                    informativa privacy
+                  </Link>{' '}
+                  e autorizzato il mio accesso a Quantaly (Art. 8 GDPR / Art. 2-quinquies D.Lgs. 196/2003).
+                </span>
+              </label>
+            )}
+          </div>
+
           {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5">
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5"
+            >
               <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
               <span className="leading-relaxed">{errorMsg}</span>
             </div>
@@ -295,8 +413,9 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           <button
             type="button"
             onClick={handleGoogleLogin}
-            disabled={loading}
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-60"
+            disabled={loading || (ageBracket === 'under_14' && !parentalConsentDeclared)}
+            suppressHydrationWarning
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-3 transition-colors disabled:opacity-50"
           >
             <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -329,6 +448,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
           <div className="grid grid-cols-2 border-b border-[#1E2026]">
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() => {
                 setAuthMode('login');
                 setErrorMsg(null);
@@ -343,6 +463,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             </button>
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() => {
                 setAuthMode('register');
                 setErrorMsg(null);
@@ -357,7 +478,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
             </button>
           </div>
 
-          <form onSubmit={handleEmailAuth} className="space-y-4">
+          <form onSubmit={handleEmailAuth} className="space-y-4" suppressHydrationWarning>
             {authMode === 'register' && (
               <>
                 <div className="space-y-1.5">
@@ -370,6 +491,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Es. Marco Rossi"
+                      suppressHydrationWarning
                       className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                     />
                   </div>
@@ -385,6 +507,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                         required
                         value={schoolName}
                         onChange={(e) => setSchoolName(e.target.value)}
+                        suppressHydrationWarning
                         className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
                       />
                     </div>
@@ -395,12 +518,31 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                     <select
                       value={role}
                       onChange={(e) => setRole(e.target.value as UserRole)}
+                      suppressHydrationWarning
                       className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
                     >
                       <option value="student">Studente</option>
                       <option value="teacher">Docente</option>
                       <option value="headmaster">Dirigente</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#CBD5E1]">
+                    Codice Meccanografico MIUR (opzionale · isolamento istituto)
+                  </label>
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-[#6B6E77] absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      value={miurCode}
+                      onChange={(e) => setMiurCode(e.target.value.toUpperCase())}
+                      placeholder="Es. RMPS01000A (vuoto = BETA-SANDBOX)"
+                      maxLength={16}
+                      suppressHydrationWarning
+                      className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-mono text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                    />
                   </div>
                 </div>
               </>
@@ -416,6 +558,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="studente@scuola.it"
+                  suppressHydrationWarning
                   className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
               </div>
@@ -432,6 +575,7 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Almeno 6 caratteri"
+                  suppressHydrationWarning
                   className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
               </div>
@@ -439,7 +583,11 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={
+                loading ||
+                (authMode === 'register' && ageBracket === 'under_14' && !parentalConsentDeclared)
+              }
+              suppressHydrationWarning
               className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <span>
@@ -458,17 +606,30 @@ export default function WelcomeScreen({ onLoginSuccess }: WelcomeScreenProps) {
               <span className="text-[#6B6E77]">Vuoi esplorare senza account?</span>
               <button
                 type="button"
+                suppressHydrationWarning
                 onClick={handleDemoAccess}
                 className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold transition-colors"
               >
                 Apri modalità ospite
               </button>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B6E77]">
-              <span>Informativa GDPR e gestione cookie</span>
-              <Link href="/privacy" className="text-[#9A9DA6] hover:text-white underline">
-                Privacy & Cookie Policy
-              </Link>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B6E77]">
+              <span>Informativa chiara (Art. 12-13 GDPR)</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link href="/pitch" className="text-[#FF6B2B] hover:text-[#FF7E45] font-medium underline whitespace-nowrap">
+                  Pitch & PDF
+                </Link>
+                <Link href="/privacy" className="text-[#9A9DA6] hover:text-white underline whitespace-nowrap">
+                  Privacy & Cookie
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => legalService.openCookieConsentBanner()}
+                  className="text-[#9A9DA6] hover:text-white underline whitespace-nowrap"
+                >
+                  Scelte cookie
+                </button>
+              </div>
             </div>
           </div>
         </div>

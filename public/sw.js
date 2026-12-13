@@ -6,7 +6,7 @@
  *   Waits for explicit { type: 'SKIP_WAITING' } from the discreet update toast.
  */
 
-const CACHE_VERSION = 'quantaly-pwa-v2.6';
+const CACHE_VERSION = 'quantaly-pwa-v2.6.1';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -23,13 +23,33 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) =>
-      Promise.allSettled(
-        PRECACHE_URLS.map((url) =>
-          cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)
+    Promise.all([
+      caches.open(STATIC_CACHE).then((cache) =>
+        Promise.allSettled(
+          PRECACHE_URLS.map((url) =>
+            cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)
+          )
         )
-      )
-    )
+      ),
+      // Evict stale unhashed /_next/static/ dev chunks from legacy runtime caches immediately
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('quantaly-pwa-') && k.endsWith('-runtime'))
+            .map((k) =>
+              caches.open(k).then((cache) =>
+                cache.keys().then((reqs) =>
+                  Promise.all(
+                    reqs
+                      .filter((r) => new URL(r.url).pathname.startsWith('/_next/static/'))
+                      .map((r) => cache.delete(r))
+                  )
+                )
+              )
+            )
+        )
+      ),
+    ])
   );
   // Intentionally do NOT call self.skipWaiting() here to prevent mid-session reloads
 });
@@ -98,9 +118,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Next.js build assets & icons: Stale-while-revalidate
+  // Next.js JS/CSS bundles: Network-first with offline cache fallback so SSR HTML and client chunks always match
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches
+              .open(RUNTIME_CACHE)
+              .then((cache) => cache.put(request, copy))
+              .catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Immutable static media, icons & manifest: Stale-while-revalidate
   if (
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.svg') ||
     url.pathname.endsWith('.webp') ||

@@ -6,11 +6,20 @@ import { ArrowLeft } from 'lucide-react';
 import { APP_LOGO_PATH } from '@/config/defaults';
 import { ToastProvider } from '@/context/ToastContext';
 import LegalPolicyView from '@/components/features/legal/LegalPolicyView';
+import CookieConsentBanner from '@/components/legal/CookieConsentBanner';
+import { legalService } from '@/services/legalService';
 
 export default function PublicPrivacyPage() {
   return (
     <ToastProvider>
       <div className="min-h-screen bg-[#000000] text-white">
+        <a
+          href="#privacy-main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-white focus:text-[#050506] focus:text-xs focus:font-semibold"
+        >
+          Salta al contenuto principale
+        </a>
+
         <header className="sticky top-0 z-20 bg-[#000000]/90 backdrop-blur-md border-b border-[#1E2026] pt-safe">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <Link href="/" className="flex items-center gap-2.5 min-w-0">
@@ -32,9 +41,22 @@ export default function PublicPrivacyPage() {
           </div>
         </header>
 
-        <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-16">
+        <main id="privacy-main" className="max-w-5xl mx-auto px-4 sm:px-6 py-8 pb-16">
           <LegalPolicyView />
+
+          <footer className="mt-10 pt-5 border-t border-[#1E2026] flex flex-wrap items-center justify-between gap-3 text-xs text-[#9A9DA6]">
+            <span>Quantaly v3.1 · Privacy, Cookie, Accessibilità (L. 4/2004) &amp; Trasparenza IA (Art. 50)</span>
+            <button
+              type="button"
+              onClick={() => legalService.openCookieConsentBanner()}
+              className="underline hover:text-white transition-colors"
+            >
+              Rivedi le tue scelte sui cookie
+            </button>
+          </footer>
         </main>
+
+        <CookieConsentBanner />
       </div>
     </ToastProvider>
   );

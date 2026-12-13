@@ -169,10 +169,10 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
       <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <AuroraBackdrop variant="header" />
         <div className="relative z-10 min-w-0">
-          <h2 className="font-display text-2xl font-bold text-white">Chat Crittografata E2EE</h2>
+          <h2 className="font-display text-2xl font-bold text-white">Chat Crittografata E2EE v3</h2>
           <p className="text-sm text-[#9A9DA6] mt-1">
-            Messaggistica End-to-End cifrata sul dispositivo con ECDH P-256 + HKDF-SHA-256 +
-            AES-256-GCM. Aggiungi utenti tramite il loro codice permanente.
+            Zero-Trust End-to-End sul dispositivo: chiavi private non-estraibili in IndexedDB,
+            ECDH P-256 effimero per messaggio (Forward Secrecy) e AES-256-GCM.
           </p>
         </div>
 
@@ -219,7 +219,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
               </h3>
             </div>
             <p className="text-xs text-[#9A9DA6]">
-              Inserisci il codice permanente ricevuto da un compagno o docente (es. QNT-7K4M92).
+              Inserisci il codice permanente ricevuto da un compagno o docente (es. QNT-7K4M-92PX).
             </p>
             <div className="flex gap-2">
               <input
@@ -227,7 +227,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
                 required
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                placeholder="QNT-XXXXXX"
+                placeholder="QNT-XXXX-XXXX"
                 className="flex-1 bg-[#050506] border border-[#222429] rounded-lg px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] uppercase tracking-wider"
               />
               <button
@@ -322,7 +322,7 @@ export default function EncryptedChatView({ user }: EncryptedChatViewProps) {
                     {selectedContact.displayName}
                   </p>
                   <p className="text-[11px] text-[#9A9DA6] tabular-nums">
-                    {selectedContact.userCode} · ECDH P-256 + AES-256-GCM
+                    {selectedContact.userCode} · Ephemeral ECDH P-256 + AES-256-GCM
                   </p>
                 </div>
 

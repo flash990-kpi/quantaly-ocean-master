@@ -74,12 +74,14 @@ export default function AuroraBackdrop({
   overrideConfig,
   className = '',
 }: AuroraBackdropProps) {
+  const [mounted, setMounted] = useState(false);
   const [stored, setStored] = useState<AuroraConfig>(() =>
     extractAuroraConfig(DEFAULT_NEURO_SETTINGS)
   );
 
   useEffect(() => {
     setStored(loadLocalAuroraConfig());
+    setMounted(true);
     const handleUpdate = (e: Event) => {
       const custom = e as CustomEvent<AuroraConfig>;
       if (custom.detail) {
@@ -97,7 +99,7 @@ export default function AuroraBackdrop({
   }, []);
 
   const enabled = overrideConfig?.enabled ?? stored.enabled;
-  if (!enabled) return null;
+  if (!mounted || !enabled) return null;
 
   const primary = overrideConfig?.primaryColor ?? stored.primaryColor;
   const secondary = overrideConfig?.secondaryColor ?? stored.secondaryColor;

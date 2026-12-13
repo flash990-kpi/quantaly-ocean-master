@@ -16,6 +16,7 @@ function QuantalyRootContent() {
     setActiveTab,
     marketplaceItems,
     purchasedItemIds,
+    vaultRecords,
     transactions,
     notifications,
     showSearchModal,
@@ -27,6 +28,7 @@ function QuantalyRootContent() {
     handleSendInvite,
     handleBuyMarketplaceItem,
     handlePublishMarketplaceItem,
+    handleSaveVaultRecord,
     handleMarkNotificationRead,
     handleLogout,
   } = useQuantalyApp();
@@ -52,6 +54,7 @@ function QuantalyRootContent() {
         onMarkNotificationRead={handleMarkNotificationRead}
         marketplaceItems={marketplaceItems}
         purchasedItemIds={purchasedItemIds}
+        vaultRecords={vaultRecords}
         transactions={transactions}
         workspaceConnected={workspaceConnected}
         isConnectingWorkspace={isConnectingWorkspace}
@@ -59,6 +62,7 @@ function QuantalyRootContent() {
         onRewardTokens={handleRewardTokens}
         onBuyMarketplaceItem={handleBuyMarketplaceItem}
         onPublishMarketplaceItem={handlePublishMarketplaceItem}
+        onSaveVaultRecord={handleSaveVaultRecord}
         onSendInvite={handleSendInvite}
         onLogout={handleLogout}
         showSearchModal={showSearchModal}

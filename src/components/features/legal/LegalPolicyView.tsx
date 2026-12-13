@@ -14,6 +14,7 @@ import {
   KeyRound,
   UserPlus,
   X,
+  FileDown,
 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { legalService } from '@/services/legalService';
@@ -42,12 +43,15 @@ export default function LegalPolicyView({ user }: LegalPolicyViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<LegalTab>('privacy');
   const [consent, setConsent] = useState<CookieConsentPreferences>({
     essential: true,
-    preferences: true,
-    workspace: true,
+    preferences: false,
+    workspace: false,
     consentedAt: '',
   });
 
+  const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
+    setMounted(true);
     const saved = legalService.loadCookieConsent();
     if (saved) {
       setConsent(saved);
@@ -75,11 +79,23 @@ export default function LegalPolicyView({ user }: LegalPolicyViewProps) {
   const [savingPolicy, setSavingPolicy] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = legalService.subscribeLegalPolicy((liveDoc) => {
-      setPolicy(liveDoc);
-      setDraft((prev) => (adminUnlocked ? prev : liveDoc));
+    if (adminUnlocked) {
+      const unsubscribe = legalService.subscribeLegalPolicy((liveDoc) => {
+        setPolicy(liveDoc);
+      });
+      return () => unsubscribe();
+    }
+
+    let active = true;
+    void legalService.fetchLegalPolicy().then((docData) => {
+      if (active) {
+        setPolicy(docData);
+        setDraft(docData);
+      }
     });
-    return () => unsubscribe();
+    return () => {
+      active = false;
+    };
   }, [adminUnlocked]);
 
   const currentSignedInEmail = user?.email || auth.currentUser?.email || null;
@@ -475,20 +491,35 @@ export default function LegalPolicyView({ user }: LegalPolicyViewProps) {
           <p className="text-xs sm:text-sm text-[#9A9DA6] max-w-2xl leading-relaxed">
             {policy.summary}
           </p>
-          <p className="text-[11px] text-[#6B6E77] tabular-nums pt-0.5" suppressHydrationWarning>
-            In vigore dal {policy.effectiveDate} · Ultimo aggiornamento:{' '}
-            {new Date(policy.updatedAt).toLocaleString('it-IT', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: 'Europe/Rome',
-            })}
+          <p className="text-[11px] text-[#6B6E77] tabular-nums pt-0.5">
+            In vigore dal {policy.effectiveDate}
+            {mounted && policy.updatedAt
+              ? ` · Ultimo aggiornamento: ${new Date(policy.updatedAt).toLocaleString('it-IT', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  timeZone: 'Europe/Rome',
+                })}`
+              : ''}
           </p>
         </div>
 
-        <div className="relative z-10 flex items-center gap-2 flex-shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2 flex-shrink-0">
+          <a
+            href={`/api/compliance/dpia?schoolName=${encodeURIComponent(
+              user?.schoolName || 'Istituto Scolastico Partner Quantaly'
+            )}&schoolCode=${encodeURIComponent(user?.schoolCode || '')}&dpoEmail=${encodeURIComponent(
+              user?.email || 'dpo@istituto.edu.it'
+            )}`}
+            download
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+          >
+            <FileDown className="w-4 h-4" />
+            <span>Scarica DPIA GDPR (PDF)</span>
+          </a>
+
           {adminUnlocked ? (
             <button
               type="button"
@@ -1000,7 +1031,21 @@ export default function LegalPolicyView({ user }: LegalPolicyViewProps) {
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => handleSaveUserConsent({ preferences: false, workspace: false })}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
+            >
+              Solo essenziali
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSaveUserConsent({ preferences: true, workspace: true })}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
+            >
+              Accetta tutti
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -1009,16 +1054,9 @@ export default function LegalPolicyView({ user }: LegalPolicyViewProps) {
                   workspace: consent.workspace,
                 })
               }
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white text-xs font-semibold transition-colors"
             >
-              Salva preferenze
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSaveUserConsent({ preferences: true, workspace: true })}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white text-xs font-medium transition-colors"
-            >
-              Accetta tutti
+              Salva preferenze selezionate
             </button>
           </div>
         </div>

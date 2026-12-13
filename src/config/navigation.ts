@@ -12,6 +12,7 @@ import {
   Trophy,
   User,
   Shield,
+  FileDown,
   type LucideIcon,
 } from 'lucide-react';
 import type { AppTabId } from '@/types';
@@ -115,6 +116,13 @@ export const APP_NAV_ITEMS: NavItem[] = [
     subtitle: 'Codice utente permanente, identità scolastica, PWA e account',
     section: 'account',
     icon: User,
+  },
+  {
+    id: 'pitch',
+    label: 'Pitch & PDF',
+    subtitle: 'Scarica in PDF la presentazione Consumer e la documentazione Tecnica',
+    section: 'account',
+    icon: FileDown,
   },
   {
     id: 'legal',

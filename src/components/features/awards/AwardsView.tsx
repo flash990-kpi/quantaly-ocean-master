@@ -20,12 +20,17 @@ import type {
   AwardsLeaderboardEntry,
   AwardsRoom,
   StemQuestion,
+  TokenTransaction,
   UserProfile,
 } from '@/types';
 
 interface AwardsViewProps {
   user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => Promise<void> | void;
+  onRewardTokens: (
+    amount: number,
+    reason: string,
+    serverSynced?: { newBalance?: number; transaction?: TokenTransaction }
+  ) => Promise<void> | void;
 }
 
 type AwardsPhase = 'lobby' | 'challenge' | 'wall' | 'results';
@@ -43,8 +48,9 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
   const [loadingSquad, setLoadingSquad] = useState(false);
 
   const [questions, setQuestions] = useState<StemQuestion[]>([]);
+  const [matchToken, setMatchToken] = useState<string>('');
+  const [answers, setAnswers] = useState<number[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(MATCH_DURATION_SECONDS);
   const [violations, setViolations] = useState(0);
@@ -102,7 +108,7 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
     setLoadingPack(true);
     try {
       const pack = await awardsService.fetchStemPack();
-      if (pack.length === 0) {
+      if (!pack || pack.questions.length === 0) {
         toast({
           title: 'Impossibile avviare la sfida',
           description: 'Nessuna domanda STEM restituita dal server.',
@@ -113,9 +119,10 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
       if (squadRoom) {
         await awardsService.markSquadStatus(squadRoom.code, 'in_progress', user.isDemoUser);
       }
-      setQuestions(pack);
+      setQuestions(pack.questions);
+      setMatchToken(pack.matchToken);
+      setAnswers([]);
       setCurrentIdx(0);
-      setCorrectCount(0);
       setSelectedOption(null);
       setViolations(0);
       setWallResult(null);
@@ -132,10 +139,11 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
     if (!currentQ) return;
 
     setSelectedOption(optionIdx);
-    const isRight = optionIdx === currentQ.correctOption;
-    if (isRight) {
-      setCorrectCount((c) => c + 1);
-    }
+    setAnswers((prev) => {
+      const next = [...prev];
+      next[currentIdx] = optionIdx;
+      return next;
+    });
 
     setTimeout(() => {
       if (currentIdx + 1 < questions.length) {
@@ -144,16 +152,20 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
       } else {
         setPhase('wall');
       }
-    }, 700);
+    }, 380);
   };
 
   const handleDropTheWall = async () => {
+    if (!matchToken) return;
     setDroppingWall(true);
     try {
+      const paddedAnswers = questions.map((_, idx) =>
+        typeof answers[idx] === 'number' ? answers[idx] : -1
+      );
       const res = await awardsService.dropTheWall({
         user,
-        correctCount,
-        totalQuestions: questions.length || 5,
+        matchToken,
+        answers: paddedAnswers,
         violations,
         squadCode: squadRoom?.code,
       });
@@ -164,7 +176,10 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
       if (res.totalBonusTokens > 0) {
         await onRewardTokens(
           res.totalBonusTokens,
-          `Quantaly Awards (${correctCount}/${questions.length} STEM + The Wall)`
+          `Quantaly Awards (${res.correctCount}/${res.totalQuestions} STEM verificati + The Wall)`,
+          res.persistedOnServer
+            ? { newBalance: res.newBalance, transaction: res.rewardTransaction }
+            : undefined
         );
       }
       setLeaderboard((prev) => {
@@ -434,13 +449,10 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {activeQuestion.options.map((opt, idx) => {
                   const isSelected = selectedOption === idx;
-                  const isCorrect = idx === activeQuestion.correctOption;
                   let btnStyle = 'bg-[#141518] hover:bg-[#1C1E24] border-[#262930] text-white';
                   if (selectedOption !== null) {
-                    if (isCorrect) {
-                      btnStyle = 'bg-emerald-950/60 border-emerald-500 text-emerald-200';
-                    } else if (isSelected) {
-                      btnStyle = 'bg-rose-950/60 border-rose-500 text-rose-200';
+                    if (isSelected) {
+                      btnStyle = 'bg-[#1D1510] border-[#FF6B2B] text-white';
                     } else {
                       btnStyle = 'bg-[#050506] border-[#1E2026] text-[#6B6E77]';
                     }
@@ -468,17 +480,16 @@ export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
           {phase === 'wall' && (
             <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-6">
               <div className="space-y-1.5">
-                <h3 className="font-display text-xl font-bold text-white">Fase Finale: The Wall</h3>
+                <h3 className="font-display text-xl font-bold text-white">
+                  Fase Finale: Verifica Server & The Wall
+                </h3>
                 <p className="text-sm text-[#9A9DA6]">
-                  Hai risposto correttamente a{' '}
+                  Hai inviato{' '}
                   <strong className="text-white tabular-nums">
-                    {correctCount} su {questions.length}
+                    {answers.filter((a) => typeof a === 'number').length} su {questions.length}
                   </strong>{' '}
-                  quesiti STEM. Sblocchi{' '}
-                  <strong className="text-[#FF6B2B] tabular-nums">
-                    {Math.max(1, correctCount)} sfere
-                  </strong>{' '}
-                  sul muro moltiplicatore server-side.
+                  risposte sigillate. Le risposte vengono valutate esclusivamente sul server
+                  Quantaly (anti-cheat Zero-Trust) per sbloccare le sfere di The Wall.
                 </p>
               </div>
 

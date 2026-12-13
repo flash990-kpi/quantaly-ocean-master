@@ -1,13 +1,10 @@
 import {
   collection,
-  doc,
   getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
-  setDoc,
 } from 'firebase/firestore';
 import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
 import type { TokenTransaction } from '@/types';
@@ -107,6 +104,11 @@ export const ledgerService = {
     );
   },
 
+  /**
+   * Demo-mode local ledger credit only.
+   * For authenticated Firebase users, all `$QNT` credits/debits are strictly executed
+   * server-side via Firebase Admin SDK (`/api/marketplace/buy`, `/api/marketplace/publish`, `/api/awards/wall`).
+   */
   async creditTokens(params: {
     uid: string;
     currentBalance: number;
@@ -116,65 +118,23 @@ export const ledgerService = {
     counterparty?: string;
     isDemoUser?: boolean;
   }): Promise<{ newBalance: number; transaction: TokenTransaction }> {
-    const { uid, currentBalance, amount, reason, itemId, counterparty, isDemoUser } = params;
-    const txId = `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const { uid, currentBalance, amount, reason, itemId, counterparty } = params;
+    const txId = `tx-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const timestamp = new Date().toISOString();
-    const fallbackBalance = currentBalance + amount;
+    const nextBalance = currentBalance + amount;
 
-    const baseTx: TokenTransaction = {
+    const tx: TokenTransaction = {
       id: txId,
       type: 'credit',
       amount,
       reason,
-      balanceAfter: fallbackBalance,
+      balanceAfter: nextBalance,
       itemId,
       counterparty,
       timestamp,
     };
 
-    if (isDemoUser || !uid) {
-      this.recordLocalTransaction(uid, baseTx);
-      return { newBalance: fallbackBalance, transaction: baseTx };
-    }
-
-    try {
-      const userRef = doc(db, 'users', uid);
-      const txRef = doc(db, `users/${uid}/transactions`, txId);
-
-      const newBalance = await withFirestoreTimeout(
-        runTransaction(db, async (tx) => {
-          const userSnap = await tx.get(userRef);
-          const existingTokens =
-            userSnap.exists() && typeof userSnap.data().qntTokens === 'number'
-              ? (userSnap.data().qntTokens as number)
-              : currentBalance;
-          const computed = existingTokens + amount;
-          tx.set(userRef, { qntTokens: computed }, { merge: true });
-          tx.set(txRef, {
-            type: 'credit',
-            amount,
-            reason,
-            balanceAfter: computed,
-            ...(itemId ? { itemId } : {}),
-            ...(counterparty ? { counterparty } : {}),
-            timestamp,
-          });
-          return computed;
-        }),
-        3000
-      );
-
-      const finalTx: TokenTransaction = { ...baseTx, balanceAfter: newBalance };
-      this.recordLocalTransaction(uid, finalTx);
-      return { newBalance, transaction: finalTx };
-    } catch (error) {
-      logFirestoreError(error, OperationType.WRITE, `users/${uid}/transactions/${txId}`);
-      this.recordLocalTransaction(uid, baseTx);
-      void withFirestoreTimeout(
-        setDoc(doc(db, 'users', uid), { qntTokens: fallbackBalance }, { merge: true }),
-        2000
-      ).catch(() => {});
-      return { newBalance: fallbackBalance, transaction: baseTx };
-    }
+    this.recordLocalTransaction(uid, tx);
+    return { newBalance: nextBalance, transaction: tx };
   },
 };

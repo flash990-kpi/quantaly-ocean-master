@@ -28,6 +28,7 @@ import type {
   TokenTransaction,
   UserInvite,
   UserProfile,
+  VaultItemRecord,
 } from '@/types';
 
 const VALID_SHORTCUT_TABS: ReadonlySet<string> = new Set([
@@ -43,6 +44,7 @@ const VALID_SHORTCUT_TABS: ReadonlySet<string> = new Set([
   'quizzes',
   'awards',
   'profile',
+  'pitch',
   'legal',
 ]);
 
@@ -54,6 +56,7 @@ export function useQuantalyApp() {
     INITIAL_MARKETPLACE_ITEMS
   );
   const [purchasedItemIds, setPurchasedItemIds] = useState<string[]>([]);
+  const [vaultRecords, setVaultRecords] = useState<Record<string, VaultItemRecord>>({});
   const [transactions, setTransactions] = useState<TokenTransaction[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [notifications, setNotifications] = useState<QuantalyNotification[]>([]);
@@ -90,6 +93,7 @@ export function useQuantalyApp() {
     if (!currentUid) {
       setTransactions([]);
       setPurchasedItemIds([]);
+      setVaultRecords({});
       return;
     }
 
@@ -98,6 +102,11 @@ export function useQuantalyApp() {
       currentUid,
       currentIsDemo,
       setPurchasedItemIds
+    );
+    const unsubVault = marketplaceService.subscribeVaultRecords(
+      currentUid,
+      currentIsDemo,
+      setVaultRecords
     );
     const unsubLedger = ledgerService.subscribeTransactions(
       currentUid,
@@ -108,6 +117,7 @@ export function useQuantalyApp() {
     return () => {
       unsubCatalog();
       unsubPurchases();
+      unsubVault();
       unsubLedger();
     };
   }, [currentUid, currentIsDemo]);
@@ -162,8 +172,35 @@ export function useQuantalyApp() {
   }, [toast]);
 
   const handleRewardTokens = useCallback(
-    async (amount: number, reason: string) => {
+    async (
+      amount: number,
+      reason: string,
+      serverSynced?: { newBalance?: number; transaction?: TokenTransaction }
+    ) => {
       if (amount <= 0 || !currentUser) return;
+
+      if (serverSynced?.newBalance !== undefined || !currentUser.isDemoUser) {
+        const nextBalance = serverSynced?.newBalance ?? currentUser.qntTokens + amount;
+        const tx: TokenTransaction = serverSynced?.transaction ?? {
+          id: `tx-srv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: 'credit',
+          amount,
+          reason,
+          balanceAfter: nextBalance,
+          timestamp: new Date().toISOString(),
+        };
+        ledgerService.recordLocalTransaction(currentUser.uid, tx);
+        setCurrentUser((prev) => (prev ? { ...prev, qntTokens: nextBalance } : prev));
+        setTransactions((prev) => (prev.some((t) => t.id === tx.id) ? prev : [tx, ...prev]));
+        addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward');
+        toast({
+          title: `+${amount} $QNT accreditati`,
+          description: reason,
+          variant: 'success',
+        });
+        return;
+      }
+
       const { newBalance, transaction } = await ledgerService.creditTokens({
         uid: currentUser.uid,
         currentBalance: currentUser.qntTokens,
@@ -217,6 +254,20 @@ export function useQuantalyApp() {
         ledgerService.recordLocalTransaction(currentUser.uid, transaction);
         setCurrentUser((prev) => (prev ? { ...prev, qntTokens: newBalance } : prev));
         setPurchasedItemIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+        setVaultRecords((prev) => ({
+          ...prev,
+          [item.id]: {
+            ...(prev[item.id] || {}),
+            itemId: item.id,
+            title: item.title,
+            subject: item.subject,
+            type: item.type,
+            author: item.author,
+            priceQnt: item.priceQnt,
+            purchasedAt: transaction.timestamp,
+            ...(item.extractedText ? { extractedText: item.extractedText } : {}),
+          },
+        }));
         setTransactions((prev) =>
           prev.some((t) => t.id === transaction.id) ? prev : [transaction, ...prev]
         );
@@ -248,11 +299,17 @@ export function useQuantalyApp() {
     async (newItemData: NewMarketplaceItemInput): Promise<boolean> => {
       if (!currentUser) return false;
       try {
-        const created = await marketplaceService.publishItem(currentUser, newItemData);
+        const { item: created, newBalance, rewardTransaction } = await marketplaceService.publishItem(
+          currentUser,
+          newItemData
+        );
         setMarketplaceItems((prev) =>
           prev.some((item) => item.id === created.id) ? prev : [created, ...prev]
         );
-        await handleRewardTokens(50, `Pubblicazione appunti "${created.title}"`);
+        await handleRewardTokens(50, `Pubblicazione appunti "${created.title}"`, {
+          newBalance,
+          transaction: rewardTransaction,
+        });
         return true;
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Pubblicazione non riuscita.';
@@ -288,6 +345,23 @@ export function useQuantalyApp() {
     });
   }, [toast]);
 
+  const handleSaveVaultRecord = useCallback(
+    async (record: VaultItemRecord): Promise<VaultItemRecord> => {
+      if (!currentUser) return record;
+      const saved = await marketplaceService.saveVaultRecord(
+        currentUser.uid,
+        currentUser.isDemoUser,
+        record
+      );
+      setVaultRecords((prev) => ({
+        ...prev,
+        [saved.itemId]: saved,
+      }));
+      return saved;
+    },
+    [currentUser]
+  );
+
   return {
     currentUser,
     setCurrentUser,
@@ -295,6 +369,7 @@ export function useQuantalyApp() {
     setActiveTab,
     marketplaceItems,
     purchasedItemIds,
+    vaultRecords,
     transactions,
     invites,
     notifications,
@@ -307,6 +382,7 @@ export function useQuantalyApp() {
     handleSendInvite,
     handleBuyMarketplaceItem,
     handlePublishMarketplaceItem,
+    handleSaveVaultRecord,
     handleMarkNotificationRead,
     handleLogout,
   };

@@ -205,8 +205,10 @@ export const encryptedChatService = {
               ciphertextB64: msg.ciphertextB64,
               ivB64: msg.ivB64,
               myUid,
+              senderUid: msg.senderUid,
               pairId,
               peerPublicKeyJwk: peerKey,
+              ephemeralPublicKeyJwk: msg.ephemeralPublicKeyJwk,
             });
             return { ...msg, decryptedText: plain };
           } catch {
@@ -263,7 +265,13 @@ export const encryptedChatService = {
     if (!trimmed) throw new Error('Messaggio vuoto.');
 
     const pairId = buildConversationPairId(user.uid, peer.uid);
-    const { ciphertextB64, ivB64, senderPublicKeyJwk } = await encryptMessageE2EE({
+    const {
+      ciphertextB64,
+      ivB64,
+      senderPublicKeyJwk,
+      ephemeralPublicKeyJwk,
+      protocolVersion,
+    } = await encryptMessageE2EE({
       plaintext: trimmed,
       myUid: user.uid,
       pairId,
@@ -278,6 +286,8 @@ export const encryptedChatService = {
       ciphertextB64,
       ivB64,
       senderPublicKeyJwk,
+      ephemeralPublicKeyJwk,
+      protocolVersion,
       algorithm: 'ECDH-P256-AES-256-GCM' as const,
       createdAtMs: now.getTime(),
       timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),

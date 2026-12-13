@@ -29,6 +29,27 @@ service cloud.firestore {
       );
     }
 
+    // Multi-Tenancy Isolamento Scolastico MIUR (Quantaly v3.1)
+    function userMiurCode() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ('miurCode' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.miurCode is string
+          ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.miurCode
+          : 'BETA-SANDBOX';
+    }
+
+    function isSameSchool(targetMiurCode) {
+      return isSignedIn()
+        && targetMiurCode is string
+        && targetMiurCode.size() >= 4
+        && targetMiurCode.size() <= 16
+        && userMiurCode() == targetMiurCode;
+    }
+
+    function isPairParticipant(pairId) {
+      return isSignedIn() && request.auth.uid in pairId.split('__');
+    }
+
     function isValidLegalPolicy(data) {
       return data.keys().hasOnly([
         'title',
@@ -69,8 +90,7 @@ service cloud.firestore {
       && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 120;
     }
 
-    // Global Privacy & Cookie Policy: publicly readable for GDPR compliance before login,
-    // strictly writable only by verified legal admins.
+    // Global Privacy & Cookie Policy: publicly readable before login (Art. 13 GDPR & Garante 231/2021)
     match /legal_documents/{docId} {
       allow read: if true;
       allow create, update: if isLegalAdmin()
@@ -79,13 +99,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Serverless-safe admin password hash (scrypt) & dynamic admin email allowlist.
-    // First-run creation allowed once by a verified signed-in user claiming ownership;
-    // subsequent updates restricted to legal admins.
+    // Hardened Legal Admin Config
     match /legal_config/{docId} {
-      allow get: if isSignedIn() && docId == 'admin_auth';
+      allow get: if isLegalAdmin() && docId == 'admin_auth';
       allow list: if false;
-      allow create: if hasVerifiedEmail()
+      allow create: if isPrimaryLegalOwner()
         && docId == 'admin_auth'
         && isValidLegalAdminAuth(request.resource.data)
         && request.auth.token.email.lower() in request.resource.data.authorizedEmails;
@@ -95,24 +113,38 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Users (Quantaly v3.1 Server-Authoritative + MIUR Multi-Tenancy)
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create, update: if isOwner(userId);
+      allow read: if isOwner(userId) || isSameSchool(resource.data.miurCode);
+      allow create: if isOwner(userId)
+        && (!('qntTokens' in request.resource.data) || request.resource.data.qntTokens == 250)
+        && (!('role' in request.resource.data) || request.resource.data.role in ['student', 'teacher', 'headmaster'])
+        && request.resource.data.miurCode is string
+        && request.resource.data.miurCode.size() >= 4
+        && request.resource.data.miurCode.size() <= 16;
+      // Strictly blocks client tampering of qntTokens, role, and uid
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['qntTokens', 'role', 'uid'])
+        && (!('miurCode' in request.resource.data)
+          || (request.resource.data.miurCode is string
+            && request.resource.data.miurCode.size() >= 4
+            && request.resource.data.miurCode.size() <= 16));
       allow delete: if false;
 
+      // Server-Authoritative Subcollections (written exclusively via Firebase Admin SDK)
       match /purchases/{purchaseId} {
-        allow read, create, update: if isOwner(userId);
-        allow delete: if false;
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
 
       match /transactions/{txId} {
-        allow read, create: if isOwner(userId);
-        allow update, delete: if false;
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
 
       match /awards/{awardId} {
-        allow read, create: if isOwner(userId);
-        allow update, delete: if false;
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
 
       match /e2ee_contacts/{contactUid} {
@@ -120,59 +152,117 @@ service cloud.firestore {
       }
     }
 
+    // Collision-safe permanent user code registry
     match /user_codes/{code} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/user_codes/$(code));
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
       allow delete: if false;
     }
 
+    // Hardened E2EE Chat (pairId strictly sorted [uidA, uidB].sort().join('__'))
     match /e2ee_chats/{pairId} {
-      allow read, create, update: if isSignedIn();
+      allow read, create, update: if isPairParticipant(pairId);
       allow delete: if false;
 
       match /messages/{msgId} {
-        allow read, create: if isSignedIn();
+        allow read: if isPairParticipant(pairId);
+        allow create: if isPairParticipant(pairId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.ciphertextB64 is string
+          && request.resource.data.ciphertextB64.size() <= 16000
+          && request.resource.data.ivB64 is string
+          && request.resource.data.ivB64.size() <= 64;
         allow update, delete: if false;
       }
     }
 
+    // Server-Authoritative Marketplace Catalog & Distributed Shards (written via Admin SDK)
     match /marketplace_items/{itemId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
+      allow create, update: if false;
       allow delete: if isSignedIn() && resource.data.authorUid == request.auth.uid;
+
+      match /sales_shards/{shardId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
     }
 
+    // Paywall-Gated Private Marketplace Contents (created via Admin SDK; readable only by author or verified buyer)
+    match /marketplace_contents/{itemId} {
+      allow read: if isSignedIn() && (
+        resource.data.authorUid == request.auth.uid
+        || exists(/databases/$(database)/documents/users/$(request.auth.uid)/purchases/$(itemId))
+      );
+      allow write: if false;
+    }
+
+    // SHA-256 Content Deduplication Registry (written strictly via Admin SDK)
+    match /marketplace_content_hashes/{hashHex} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // MIUR-Isolated Virtual Classrooms (Google Meet Studio)
     match /meet_rooms/{roomCode} {
-      allow read, create, update: if isSignedIn();
-      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow create: if isSignedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && isSameSchool(request.resource.data.miurCode);
+      allow update: if isSameSchool(resource.data.miurCode)
+        && request.resource.data.miurCode == resource.data.miurCode;
+      allow delete: if isSameSchool(resource.data.miurCode)
+        && resource.data.hostUid == request.auth.uid;
 
       match /messages/{msgId} {
-        allow read, create: if isSignedIn();
+        allow read: if isSameSchool(get(/databases/$(database)/documents/meet_rooms/$(roomCode)).data.miurCode);
+        allow create: if isSignedIn()
+          && request.resource.data.senderUid == request.auth.uid
+          && isSameSchool(get(/databases/$(database)/documents/meet_rooms/$(roomCode)).data.miurCode)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
         allow update, delete: if false;
       }
     }
 
+    // MIUR-Isolated Moderated School Chat
     match /chat_messages/{msgId} {
-      allow read, create: if isSignedIn();
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow create: if isSignedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && isSameSchool(request.resource.data.miurCode)
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000;
       allow update, delete: if false;
     }
 
+    // Participant-scoped connection invites
     match /user_invites/{inviteId} {
-      allow read, create, update: if isSignedIn();
+      allow read: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
       allow delete: if false;
     }
 
     match /global_quizzes/{quizId} {
-      allow read, create: if isSignedIn();
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.authorUid == request.auth.uid;
       allow update, delete: if isSignedIn() && resource.data.authorUid == request.auth.uid;
     }
 
+    // Server-Authoritative Awards Leaderboard (written exclusively via Firebase Admin SDK)
     match /awards_leaderboard/{entryId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
-      allow delete: if false;
+      allow write: if false;
     }
 
     match /awards_rooms/{roomCode} {

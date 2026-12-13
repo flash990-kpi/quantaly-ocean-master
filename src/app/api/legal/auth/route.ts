@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 function sha256Buffer(value: string): Buffer {
   return crypto.createHash('sha256').update(value, 'utf8').digest();
@@ -43,6 +44,19 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit({
+    req: request,
+    bucket: 'legal-auth',
+    maxRequests: 10,
+    windowMs: 5 * 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: `Troppi tentativi. Riprova tra ${rl.retryAfterSeconds} secondi.` },
+      { status: 429, headers: rl.headers }
+    );
+  }
+
   try {
     const body = (await request.json()) as {
       action?: 'hash-setup' | 'verify';

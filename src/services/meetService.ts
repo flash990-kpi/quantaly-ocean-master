@@ -13,11 +13,13 @@ import {
 import {
   db,
   getCachedAccessToken,
+  getFirebaseAuthHeaders,
   logFirestoreError,
   OperationType,
   withFirestoreTimeout,
 } from '@/lib/firebase';
 import { calendarService, meetService as workspaceMeetApi } from '@/lib/workspaceService';
+import { normalizeClientMiurCode } from '@/services/userService';
 import type { MeetRoom, MeetRoomMessage, UserProfile } from '@/types';
 
 const LOCAL_ROOMS_KEY = 'quantaly_meet_rooms_cache_v1';
@@ -137,11 +139,13 @@ export const meetRoomService = {
       meetUri = `https://meet.google.com/${code}`;
     }
 
+    const miurCode = normalizeClientMiurCode(user.miurCode || user.schoolCode);
     const room: MeetRoom = {
       code,
       title: title?.trim() || `Aula di ${user.displayName}`,
       hostUid: user.uid,
       hostName: user.displayName,
+      miurCode,
       meetUri,
       syncedWithGoogleMeet,
       status: 'live',
@@ -183,11 +187,13 @@ export const meetRoomService = {
       return localCache[code];
     }
 
+    const miurCode = normalizeClientMiurCode(user.miurCode || user.schoolCode);
     const externalRoom: MeetRoom = {
       code,
       title: `Aula ${code}`,
       hostUid: user.uid,
       hostName: user.displayName,
+      miurCode,
       meetUri: `https://meet.google.com/${code}`,
       syncedWithGoogleMeet: true,
       status: 'live',
@@ -263,45 +269,53 @@ export const meetRoomService = {
     user: UserProfile,
     text: string
   ): Promise<{ blocked: boolean; reason?: string; message?: MeetRoomMessage }> {
-    const trimmed = text.trim();
+    const trimmed = text.trim().slice(0, 1000);
     if (!trimmed) return { blocked: true, reason: 'Messaggio vuoto.' };
+    const miurCode = normalizeClientMiurCode(user.miurCode || user.schoolCode);
 
-    try {
-      const modRes = await withFirestoreTimeout(
-        fetch('/api/moderation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            senderUid: user.uid,
-            recipientUid: roomCode,
-            text: trimmed,
+    if (!user.isDemoUser) {
+      try {
+        const authHeaders = await getFirebaseAuthHeaders();
+        const modRes = await withFirestoreTimeout(
+          fetch('/api/moderation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify({
+              recipientUid: roomCode,
+              text: trimmed,
+            }),
           }),
-        }),
-        3000
-      );
-      if (modRes.ok) {
-        const modData = await modRes.json();
-        if (modData.isToxic) {
-          return {
-            blocked: true,
-            reason:
-              modData.flaggedReason ||
-              'Il messaggio viola le linee guida della classe ed è stato bloccato.',
-          };
+          3000
+        );
+        if (modRes.ok) {
+          const modData = await modRes.json();
+          if (modData.isToxic) {
+            return {
+              blocked: true,
+              reason:
+                modData.flaggedReason ||
+                'Il messaggio viola le linee guida della classe ed è stato bloccato.',
+            };
+          }
         }
+      } catch {
+        // Proceed if moderation endpoint times out
       }
-    } catch {
-      // Proceed if moderation endpoint times out
     }
 
     const now = new Date();
     const payload: Omit<MeetRoomMessage, 'id'> = {
       roomCode,
+      miurCode,
       senderUid: user.uid,
       senderName: user.displayName,
       senderRole: user.role,
       text: trimmed,
-      timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: now.toLocaleTimeString('it-IT', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Rome',
+      }),
       createdAtMs: now.getTime(),
     };
 

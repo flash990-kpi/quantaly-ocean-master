@@ -2,6 +2,9 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  outputFileTracingIncludes: {
+    '/api/pitch/pdf': ['./docs/**/*'],
+  },
   images: {
     remotePatterns: [
       {

@@ -6,11 +6,21 @@ import {
   limit,
   query,
   setDoc,
+  where,
 } from 'firebase/firestore';
 import { db, logFirestoreError, OperationType } from '@/lib/firebase';
 import { DEFAULT_SCHOOL_NAME } from '@/config/defaults';
-import { derivePermanentUserCode, ensureUserKeyPair } from '@/lib/cryptoE2E';
+import { derivePermanentUserCode, ensureUserKeyPair, generateSecureUserCode } from '@/lib/cryptoE2E';
 import type { NeuroSettings, UserProfile } from '@/types';
+
+export const DEFAULT_MIUR_CODE = 'BETA-SANDBOX';
+
+export function normalizeClientMiurCode(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return DEFAULT_MIUR_CODE;
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (cleaned.length < 4 || cleaned.length > 16) return DEFAULT_MIUR_CODE;
+  return cleaned;
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -36,6 +46,7 @@ export interface PublicUserSummary {
   displayName: string;
   photoURL?: string;
   schoolName: string;
+  miurCode: string;
   role: UserProfile['role'];
   qntTokens: number;
   level: number;
@@ -54,6 +65,7 @@ export const userService = {
     const deterministicUid =
       baseUser.uid || `usr-${sanitizedEmail.replace(/[^a-z0-9]/g, '_')}`;
     const fallbackCode = baseUser.userCode || derivePermanentUserCode(deterministicUid);
+    const resolvedInputMiur = normalizeClientMiurCode(baseUser.miurCode || baseUser.schoolCode);
 
     let publicKeyJwk = baseUser.publicKeyJwk;
     try {
@@ -68,6 +80,7 @@ export const userService = {
         ...baseUser,
         uid: deterministicUid,
         userCode: fallbackCode,
+        miurCode: resolvedInputMiur,
         publicKeyJwk,
         email: sanitizedEmail,
       };
@@ -81,6 +94,9 @@ export const userService = {
       if (existingSnap.exists()) {
         const data = existingSnap.data();
         const immutableCode = (data.userCode as string) || fallbackCode;
+        const resolvedMiur = normalizeClientMiurCode(
+          (data.miurCode as string) || (data.schoolCode as string) || resolvedInputMiur
+        );
         const resolvedProfile: UserProfile = {
           ...baseUser,
           uid: existingSnap.id,
@@ -90,12 +106,20 @@ export const userService = {
           displayName: data.displayName || baseUser.displayName,
           photoURL: data.photoURL || baseUser.photoURL,
           schoolName: data.schoolName || baseUser.schoolName,
+          schoolCode: (data.schoolCode as string) || baseUser.schoolCode || resolvedMiur,
+          miurCode: resolvedMiur,
           role: data.role || baseUser.role,
           status: data.status || baseUser.status,
           birthDate: data.birthDate || baseUser.birthDate,
           country: data.country || baseUser.country,
           language: data.language || baseUser.language,
           displayAge: data.displayAge ?? baseUser.displayAge,
+          ageBracket: (data.ageBracket as UserProfile['ageBracket']) || baseUser.ageBracket,
+          parentalConsentDeclared:
+            typeof data.parentalConsentDeclared === 'boolean'
+              ? data.parentalConsentDeclared
+              : baseUser.parentalConsentDeclared,
+          ageVerifiedAt: (data.ageVerifiedAt as string) || baseUser.ageVerifiedAt,
           bio: data.bio || baseUser.bio,
           qntTokens: typeof data.qntTokens === 'number' ? data.qntTokens : baseUser.qntTokens,
           level: typeof data.level === 'number' ? data.level : baseUser.level,
@@ -103,15 +127,30 @@ export const userService = {
           neuroSettings: data.neuroSettings || baseUser.neuroSettings,
         };
 
-        // Ensure permanent userCode + publicKeyJwk are indexed in users & user_codes
-        if (!data.userCode || (publicKeyJwk && data.publicKeyJwk !== publicKeyJwk)) {
+        // Backfill missing immutable userCode, publicKeyJwk, miurCode, or age gate compliance fields
+        // Strictly never touches qntTokens, role, or uid (blocked by Firestore Rules v3.1)
+        const needsBackfill =
+          !data.userCode ||
+          !data.miurCode ||
+          (publicKeyJwk && data.publicKeyJwk !== publicKeyJwk) ||
+          (!data.ageBracket && Boolean(baseUser.ageBracket));
+
+        if (needsBackfill) {
           void withTimeout(
             Promise.all([
               setDoc(
                 userRef,
                 {
                   userCode: immutableCode,
+                  miurCode: resolvedMiur,
                   ...(publicKeyJwk ? { publicKeyJwk } : {}),
+                  ...(resolvedProfile.ageBracket ? { ageBracket: resolvedProfile.ageBracket } : {}),
+                  ...(typeof resolvedProfile.parentalConsentDeclared === 'boolean'
+                    ? { parentalConsentDeclared: resolvedProfile.parentalConsentDeclared }
+                    : {}),
+                  ...(resolvedProfile.ageVerifiedAt
+                    ? { ageVerifiedAt: resolvedProfile.ageVerifiedAt }
+                    : {}),
                 },
                 { merge: true }
               ),
@@ -120,6 +159,7 @@ export const userService = {
                 {
                   uid: existingSnap.id,
                   userCode: immutableCode,
+                  miurCode: resolvedMiur,
                   displayName: resolvedProfile.displayName,
                   schoolName: resolvedProfile.schoolName,
                   role: resolvedProfile.role,
@@ -136,35 +176,57 @@ export const userService = {
         return resolvedProfile;
       }
 
-      // First registration: persist immutable userCode + ECDH public key
+      // First registration: claim a collision-free CSPRNG 8-char code (QNT-XXXX-XXXX)
+      let assignedCode = generateSecureUserCode();
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+          const checkSnap = await withTimeout(getDoc(doc(db, 'user_codes', assignedCode)), 1500);
+          if (!checkSnap.exists()) break;
+          assignedCode = generateSecureUserCode();
+        } catch {
+          break;
+        }
+      }
+
+      const initialRole: UserProfile['role'] =
+        baseUser.role === 'teacher' || baseUser.role === 'headmaster' ? baseUser.role : 'student';
+
       void withTimeout(
         Promise.all([
           setDoc(
             userRef,
             {
-              userCode: fallbackCode,
+              userCode: assignedCode,
               ...(publicKeyJwk ? { publicKeyJwk } : {}),
               displayName: baseUser.displayName,
               displayAge: baseUser.displayAge ?? null,
               email: sanitizedEmail,
               photoURL: baseUser.photoURL || '',
               status: baseUser.status || 'Disponibile',
-              qntTokens: baseUser.qntTokens || 250,
-              level: baseUser.level || 1,
+              qntTokens: 250,
+              level: 1,
               schoolName: baseUser.schoolName || DEFAULT_SCHOOL_NAME,
-              role: baseUser.role || 'student',
+              schoolCode: baseUser.schoolCode || resolvedInputMiur,
+              miurCode: resolvedInputMiur,
+              role: initialRole,
               badges: baseUser.badges || ['Studente Accreditato'],
+              ...(baseUser.ageBracket ? { ageBracket: baseUser.ageBracket } : {}),
+              ...(typeof baseUser.parentalConsentDeclared === 'boolean'
+                ? { parentalConsentDeclared: baseUser.parentalConsentDeclared }
+                : {}),
+              ...(baseUser.ageVerifiedAt ? { ageVerifiedAt: baseUser.ageVerifiedAt } : {}),
             },
             { merge: true }
           ),
           setDoc(
-            doc(db, 'user_codes', fallbackCode),
+            doc(db, 'user_codes', assignedCode),
             {
               uid: deterministicUid,
-              userCode: fallbackCode,
+              userCode: assignedCode,
+              miurCode: resolvedInputMiur,
               displayName: baseUser.displayName,
               schoolName: baseUser.schoolName || DEFAULT_SCHOOL_NAME,
-              role: baseUser.role || 'student',
+              role: initialRole,
               photoURL: baseUser.photoURL || '',
               ...(publicKeyJwk ? { publicKeyJwk } : {}),
             },
@@ -179,7 +241,11 @@ export const userService = {
       return {
         ...baseUser,
         uid: deterministicUid,
-        userCode: fallbackCode,
+        userCode: assignedCode,
+        miurCode: resolvedInputMiur,
+        schoolCode: baseUser.schoolCode || resolvedInputMiur,
+        role: initialRole,
+        qntTokens: 250,
         publicKeyJwk,
         email: sanitizedEmail,
       };
@@ -189,14 +255,20 @@ export const userService = {
         ...baseUser,
         uid: deterministicUid,
         userCode: fallbackCode,
+        miurCode: resolvedInputMiur,
         publicKeyJwk,
         email: sanitizedEmail,
       };
     }
   },
 
+  /**
+   * Updates editable user profile fields.
+   * Strictly omits `qntTokens`, `role`, and `uid` (server-authoritative protected fields in Firestore Rules v3.1).
+   */
   async updateProfile(user: UserProfile): Promise<boolean> {
     if (!user.uid || user.isDemoUser) return true;
+    const normalizedMiur = normalizeClientMiurCode(user.schoolCode || user.miurCode);
     try {
       await withTimeout(
         setDoc(
@@ -204,7 +276,8 @@ export const userService = {
           {
             displayName: user.displayName,
             schoolName: user.schoolName,
-            role: user.role,
+            schoolCode: user.schoolCode ?? normalizedMiur,
+            miurCode: normalizedMiur,
             status: user.status ?? '',
             birthDate: user.birthDate ?? '',
             country: user.country ?? 'Italia',
@@ -213,7 +286,6 @@ export const userService = {
             photoURL: user.photoURL ?? '',
             bio: user.bio ?? '',
             email: user.email,
-            qntTokens: user.qntTokens,
             level: user.level,
           },
           { merge: true }
@@ -227,7 +299,11 @@ export const userService = {
     }
   },
 
-  async updateNeuroSettings(uid: string, neuroSettings: NeuroSettings, isDemoUser?: boolean): Promise<boolean> {
+  async updateNeuroSettings(
+    uid: string,
+    neuroSettings: NeuroSettings,
+    isDemoUser?: boolean
+  ): Promise<boolean> {
     if (!uid || isDemoUser) return true;
     try {
       await withTimeout(setDoc(doc(db, 'users', uid), { neuroSettings }, { merge: true }), 2500);
@@ -238,48 +314,22 @@ export const userService = {
     }
   },
 
-  async updateTokens(uid: string, qntTokens: number, isDemoUser?: boolean): Promise<boolean> {
-    if (!uid || isDemoUser) return true;
+  /**
+   * Lists directory users strictly scoped to the caller's MIUR school tenant (`miurCode`),
+   * matching Firestore Rules v3.1 multi-tenancy isolation.
+   */
+  async listUsers(
+    excludeUid?: string,
+    maxResults = 25,
+    miurCode?: string
+  ): Promise<PublicUserSummary[]> {
+    const tenantCode = normalizeClientMiurCode(miurCode);
     try {
-      await withTimeout(setDoc(doc(db, 'users', uid), { qntTokens }, { merge: true }), 2500);
-      return true;
-    } catch (error) {
-      logFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-      return false;
-    }
-  },
-
-  async recordPurchase(
-    buyerUid: string,
-    itemId: string,
-    payload: {
-      itemTitle: string;
-      priceQnt: number;
-      driveFileUrl?: string;
-      pdfFileName?: string;
-      purchasedAt: string;
-    },
-    isDemoUser?: boolean
-  ): Promise<boolean> {
-    if (!buyerUid || isDemoUser) return true;
-    try {
-      await withTimeout(
-        setDoc(doc(db, `users/${buyerUid}/purchases`, itemId), {
-          itemId,
-          ...payload,
-        }),
-        2500
+      const q = query(
+        collection(db, 'users'),
+        where('miurCode', '==', tenantCode),
+        limit(maxResults)
       );
-      return true;
-    } catch (error) {
-      logFirestoreError(error, OperationType.CREATE, `users/${buyerUid}/purchases/${itemId}`);
-      return false;
-    }
-  },
-
-  async listUsers(excludeUid?: string, maxResults = 25): Promise<PublicUserSummary[]> {
-    try {
-      const q = query(collection(db, 'users'), limit(maxResults));
       const snap = await withTimeout(getDocs(q), 3000);
       const list: PublicUserSummary[] = [];
       snap.forEach((docSnap) => {
@@ -293,6 +343,7 @@ export const userService = {
           displayName: data.displayName || 'Utente Quantaly',
           photoURL: data.photoURL || undefined,
           schoolName: data.schoolName || DEFAULT_SCHOOL_NAME,
+          miurCode: normalizeClientMiurCode(data.miurCode as string),
           role: data.role || 'student',
           qntTokens: typeof data.qntTokens === 'number' ? data.qntTokens : 250,
           level: typeof data.level === 'number' ? data.level : 1,

@@ -12,13 +12,17 @@ import {
   Trash2,
   Shield,
   Smartphone,
+  FileDown,
+  Download,
+  Cookie,
 } from 'lucide-react';
-import { userService } from '@/services/userService';
+import { normalizeClientMiurCode, userService } from '@/services/userService';
+import { legalService } from '@/services/legalService';
 import { useToast } from '@/context/ToastContext';
 import { usePwa } from '@/hooks/usePwa';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import PwaInstallButton from '@/components/pwa/PwaInstallButton';
-import type { UserProfile, UserRole } from '@/types';
+import type { UserProfile } from '@/types';
 
 interface ProfileSettingsProps {
   user: UserProfile;
@@ -38,7 +42,7 @@ export default function ProfileSettings({
   const [clearingCache, setClearingCache] = useState(false);
   const [displayName, setDisplayName] = useState(user.displayName);
   const [schoolName, setSchoolName] = useState(user.schoolName);
-  const [role, setRole] = useState<UserRole>(user.role);
+  const [schoolCode, setSchoolCode] = useState(user.schoolCode || user.miurCode || '');
   const [status, setStatus] = useState(user.status || '');
   const [bio, setBio] = useState(user.bio || '');
   const [birthDate, setBirthDate] = useState(user.birthDate || '');
@@ -97,15 +101,77 @@ export default function ProfileSettings({
     }
   };
 
+  const handleExportPersonalData = () => {
+    try {
+      const cookiePrefs = legalService.loadCookieConsent();
+      const localVaultMetaRaw =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem(`quantaly_marketplace_vault_meta_v3_${user.uid || 'guest'}`)
+          : null;
+      const exportPayload = {
+        schemaVersion: 'quantaly-gdpr-export-v3.1',
+        legalBasis: ['Art. 20 GDPR (Portabilità dati)', 'Art. 1 CAD (D.Lgs. 82/2005)', 'ACN All. 3 IP.PO-01'],
+        exportedAt: new Date().toISOString(),
+        profile: {
+          uid: user.uid,
+          userCode: user.userCode,
+          email: user.email,
+          displayName: user.displayName,
+          schoolName: user.schoolName,
+          miurCode: user.miurCode || normalizeClientMiurCode(user.schoolCode),
+          role: user.role,
+          ageBracket: user.ageBracket || 'unspecified',
+          parentalConsentDeclared: user.parentalConsentDeclared ?? null,
+          qntTokens: user.qntTokens,
+          level: user.level,
+          badges: user.badges,
+          country: user.country,
+          language: user.language,
+          status: user.status,
+          bio: user.bio,
+        },
+        accessibilityVisualPreferences: user.neuroSettings || {},
+        cookieConsent: cookiePrefs,
+        localVaultMetadata: localVaultMetaRaw ? JSON.parse(localVaultMetaRaw) : {},
+      };
+
+      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Quantaly_Portabilita_Dati_${user.userCode}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      toast({
+        title: 'Export JSON completato (Art. 20 GDPR)',
+        description: 'Tutti i tuoi dati strutturati in formato aperto sono stati scaricati.',
+        variant: 'success',
+      });
+    } catch {
+      toast({
+        title: 'Errore export dati',
+        description: 'Impossibile generare il file JSON in questo momento.',
+        variant: 'error',
+      });
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
+      const normalizedMiur = normalizeClientMiurCode(schoolCode);
       const updated: UserProfile = {
         ...user,
         displayName: displayName.trim() || user.displayName,
         schoolName: schoolName.trim() || user.schoolName,
-        role,
+        schoolCode: normalizedMiur,
+        miurCode: normalizedMiur,
         status: status.trim(),
         bio: bio.trim(),
         birthDate,
@@ -197,7 +263,7 @@ export default function ProfileSettings({
         onSubmit={handleSave}
         className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-5"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-[#CBD5E1]">Nome e Cognome</label>
             <input
@@ -219,20 +285,39 @@ export default function ProfileSettings({
               className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
             />
           </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#CBD5E1]">
+              Codice Meccanografico MIUR
+            </label>
+            <input
+              type="text"
+              value={schoolCode}
+              onChange={(e) => setSchoolCode(e.target.value.toUpperCase())}
+              placeholder="Es. MITF01000X"
+              maxLength={16}
+              className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] uppercase tracking-wider focus:outline-none focus:border-[#FF6B2B]"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[#CBD5E1]">Ruolo</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
-            >
-              <option value="student">Studente</option>
-              <option value="teacher">Docente</option>
-              <option value="headmaster">Dirigente</option>
-            </select>
+            <label className="text-xs font-medium text-[#CBD5E1]">
+              Ruolo (protetto lato server)
+            </label>
+            <input
+              type="text"
+              readOnly
+              value={
+                user.role === 'teacher'
+                  ? 'Docente'
+                  : user.role === 'headmaster'
+                    ? 'Dirigente'
+                    : 'Studente'
+              }
+              className="w-full bg-[#050506]/60 border border-[#1E2026] rounded-xl px-3.5 py-2.5 text-sm text-[#9A9DA6] cursor-not-allowed"
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -349,6 +434,34 @@ export default function ProfileSettings({
               <span>Privacy & Cookie Policy</span>
             </Link>
           )}
+          <button
+            type="button"
+            onClick={handleExportPersonalData}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            <span>Esporta i miei dati (JSON · Art. 20 GDPR)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => legalService.openCookieConsentBanner()}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+          >
+            <Cookie className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            <span>Rivedi scelte cookie</span>
+          </button>
+
+          <a
+            href={`/api/compliance/dpia?schoolName=${encodeURIComponent(
+              schoolName || user.schoolName
+            )}&schoolCode=${encodeURIComponent(schoolCode || user.miurCode || user.schoolCode || 'BETA-SANDBOX')}&dpoEmail=${encodeURIComponent(user.email)}`}
+            download
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            <span>Scarica DPIA &amp; Registro GDPR (PDF)</span>
+          </a>
         </div>
       </section>
     </div>

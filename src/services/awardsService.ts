@@ -9,19 +9,41 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
+import {
+  db,
+  getFirebaseAuthHeaders,
+  logFirestoreError,
+  OperationType,
+  withFirestoreTimeout,
+} from '@/lib/firebase';
 import type {
   AwardsLeaderboardEntry,
   AwardsRoom,
   StemQuestion,
+  TokenTransaction,
   UserProfile,
   WallSphere,
 } from '@/types';
 
+export interface StemPackResponse {
+  matchId: string;
+  matchToken: string;
+  questions: StemQuestion[];
+}
+
 export interface WallDropResult {
+  matchId?: string;
+  correctCount: number;
+  totalQuestions: number;
+  expectedAnswers?: number[];
   spheres: WallSphere[];
   totalBonusTokens: number;
   accuracy: number;
+  elapsedSeconds?: number;
+  serverVerified?: boolean;
+  persistedOnServer?: boolean;
+  newBalance?: number;
+  rewardTransaction?: TokenTransaction;
   message: string;
 }
 
@@ -78,104 +100,76 @@ function generateSquadCode(): string {
 }
 
 export const awardsService = {
-  async fetchStemPack(): Promise<StemQuestion[]> {
+  async fetchStemPack(): Promise<StemPackResponse | null> {
     try {
+      const authHeaders = await getFirebaseAuthHeaders();
       const res = await fetch('/api/awards/wall', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ action: 'get_stem_pack' }),
       });
-      if (!res.ok) return [];
+      if (!res.ok) return null;
       const data = await res.json();
-      return Array.isArray(data.questions) ? (data.questions as StemQuestion[]) : [];
+      if (!Array.isArray(data.questions) || typeof data.matchToken !== 'string') {
+        return null;
+      }
+      return {
+        matchId: String(data.matchId || ''),
+        matchToken: data.matchToken,
+        questions: data.questions as StemQuestion[],
+      };
     } catch {
-      return [];
+      return null;
     }
   },
 
   async dropTheWall(params: {
     user: UserProfile;
-    correctCount: number;
-    totalQuestions: number;
+    matchToken: string;
+    answers: number[];
     violations: number;
     squadCode?: string;
   }): Promise<WallDropResult> {
-    const { user, correctCount, totalQuestions, violations, squadCode } = params;
+    const { user, matchToken, answers, violations, squadCode } = params;
+    const authHeaders = await getFirebaseAuthHeaders();
     const res = await fetch('/api/awards/wall', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         action: 'drop_the_wall',
-        userUid: user.uid,
         squadId: squadCode || 'solo-ranked',
-        correctCount,
-        totalQuestions,
+        displayName: user.displayName,
+        schoolName: user.schoolName,
+        matchToken,
+        answers,
         violations,
       }),
     });
 
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Impossibile calcolare The Wall');
+      throw new Error(data.error || 'Impossibile verificare la sfida su The Wall');
     }
 
     const result: WallDropResult = {
+      matchId: typeof data.matchId === 'string' ? data.matchId : undefined,
+      correctCount: typeof data.correctCount === 'number' ? data.correctCount : 0,
+      totalQuestions: typeof data.totalQuestions === 'number' ? data.totalQuestions : answers.length,
+      expectedAnswers: Array.isArray(data.expectedAnswers) ? data.expectedAnswers : undefined,
       spheres: Array.isArray(data.spheres) ? data.spheres : [],
       totalBonusTokens: typeof data.totalBonusTokens === 'number' ? data.totalBonusTokens : 0,
-      accuracy:
-        typeof data.accuracy === 'number'
-          ? data.accuracy
-          : Math.round((correctCount / Math.max(1, totalQuestions)) * 100),
-      message: data.message || 'The Wall completato',
+      accuracy: typeof data.accuracy === 'number' ? data.accuracy : 0,
+      elapsedSeconds: typeof data.elapsedSeconds === 'number' ? data.elapsedSeconds : undefined,
+      serverVerified: Boolean(data.serverVerified),
+      persistedOnServer: Boolean(data.persistedOnServer),
+      newBalance: typeof data.newBalance === 'number' ? data.newBalance : undefined,
+      rewardTransaction: data.rewardTransaction as TokenTransaction | undefined,
+      message: data.message || 'The Wall verificato dal server',
     };
 
-    await this.recordAwardResult(user, result, violations);
+    // Update local UI cache only — Firestore awards/leaderboard/qntTokens writes are strictly server-authoritative
+    updateLocalLeaderboard(user, result, violations, new Date().toISOString());
     return result;
-  },
-
-  async recordAwardResult(
-    user: UserProfile,
-    result: WallDropResult,
-    violations: number
-  ): Promise<void> {
-    const now = new Date().toISOString();
-    updateLocalLeaderboard(user, result, violations, now);
-
-    if (user.isDemoUser) return;
-
-    try {
-      await withFirestoreTimeout(
-        setDoc(doc(db, `users/${user.uid}/awards`, `event-${Date.now()}`), {
-          spheres: result.spheres,
-          totalBonusTokens: result.totalBonusTokens,
-          accuracy: result.accuracy,
-          violations,
-          timestamp: now,
-        }),
-        2500
-      );
-
-      const lbRef = doc(db, 'awards_leaderboard', user.uid);
-      const snap = await withFirestoreTimeout(getDoc(lbRef), 2500);
-      const prev = snap.exists() ? (snap.data() as AwardsLeaderboardEntry) : null;
-
-      await withFirestoreTimeout(
-        setDoc(lbRef, {
-          uid: user.uid,
-          displayName: user.displayName,
-          schoolName: user.schoolName,
-          bestScore: Math.max(prev?.bestScore ?? 0, result.totalBonusTokens),
-          totalAwardsQnt: (prev?.totalAwardsQnt ?? 0) + result.totalBonusTokens,
-          accuracy: result.accuracy,
-          matchesPlayed: (prev?.matchesPlayed ?? 0) + 1,
-          violations: (prev?.violations ?? 0) + violations,
-          updatedAt: now,
-        }),
-        2500
-      );
-    } catch (error) {
-      logFirestoreError(error, OperationType.WRITE, `awards_leaderboard/${user.uid}`);
-    }
   },
 
   subscribeLeaderboard(

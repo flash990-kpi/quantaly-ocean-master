@@ -19,12 +19,14 @@ import AuroraBackdrop, {
   extractAuroraConfig,
   saveLocalAuroraConfig,
 } from '@/components/ui/AuroraBackdrop';
+import { syllabifyItalianWord } from '@/lib/italianSyllabifier';
 import type {
   AccessibleFontFamily,
   AuroraPresetId,
   ContrastMode,
   IrlenOverlayMode,
   NeuroSettings,
+  NeutralVisualProfileId,
   UserProfile,
 } from '@/types';
 
@@ -34,7 +36,7 @@ interface AccessibilitySettingsViewProps {
 }
 
 interface BesPreset {
-  id: string;
+  id: NeutralVisualProfileId;
   label: string;
   summary: string;
   values: NeuroSettings;
@@ -43,16 +45,17 @@ interface BesPreset {
 const BES_PRESETS: BesPreset[] = [
   {
     id: 'standard',
-    label: 'Standard',
-    summary: 'Impostazioni predefinite bilanciate',
-    values: { ...DEFAULT_NEURO_SETTINGS },
+    label: 'Profilo Standard',
+    summary: 'Impostazioni visive predefinite bilanciate',
+    values: { ...DEFAULT_NEURO_SETTINGS, visualProfileId: 'standard' },
   },
   {
-    id: 'dislessia',
-    label: 'Dislessia',
-    summary: 'OpenDyslexic, lettere b/d/p/q, spaziatura ampia',
+    id: 'high-readability',
+    label: 'Alta Leggibilità',
+    summary: 'OpenDyslexic, lettere speculari b/d/p/q, sillabazione e spaziatura ampia',
     values: {
       ...DEFAULT_NEURO_SETTINGS,
+      visualProfileId: 'high-readability',
       dyslexicFont: true,
       fontFamily: 'dyslexic',
       fontScale: 112,
@@ -63,6 +66,7 @@ const BES_PRESETS: BesPreset[] = [
       colorOverlay: 'warm-cream',
       letterInversionHighlight: true,
       bionicReading: false,
+      syllabification: true,
       readingLineMask: true,
       ttsRate: 0.85,
       ttsPitch: 1.0,
@@ -70,11 +74,12 @@ const BES_PRESETS: BesPreset[] = [
     },
   },
   {
-    id: 'adhd',
-    label: 'ADHD / Focus',
-    summary: 'Lexend, Bionic Reading, righello e moto ridotto',
+    id: 'focus-assist',
+    label: 'Focus & Concentrazione',
+    summary: 'Lexend, Bionic Reading, righello di lettura e animazioni ridotte',
     values: {
       ...DEFAULT_NEURO_SETTINGS,
+      visualProfileId: 'focus-assist',
       dyslexicFont: false,
       fontFamily: 'lexend',
       fontScale: 106,
@@ -92,11 +97,12 @@ const BES_PRESETS: BesPreset[] = [
     },
   },
   {
-    id: 'ipovisione',
-    label: 'Ipovisione',
-    summary: 'Atkinson Hyperlegible, 130%, alto contrasto',
+    id: 'high-contrast',
+    label: 'Alto Contrasto & Ingrandimento',
+    summary: 'Atkinson Hyperlegible, scala 130%, alto contrasto WCAG AA',
     values: {
       ...DEFAULT_NEURO_SETTINGS,
+      visualProfileId: 'high-contrast',
       dyslexicFont: false,
       fontFamily: 'atkinson',
       fontScale: 130,
@@ -139,7 +145,8 @@ const IRLEN_OPTIONS: Array<{ id: IrlenOverlayMode; label: string; swatch: string
 function renderPreviewText(
   text: string,
   bionicReading: boolean,
-  highlightSpecular: boolean
+  highlightSpecular: boolean,
+  syllabification: boolean
 ): React.ReactNode {
   const colorMap: Record<string, string> = {
     b: 'text-[#38BDF8] font-bold',
@@ -147,6 +154,25 @@ function renderPreviewText(
     p: 'text-emerald-400 font-bold',
     q: 'text-rose-400 font-bold',
   };
+
+  if (syllabification) {
+    return text.split(/(\s+)/).map((token, idx) => {
+      if (!token.trim()) return <React.Fragment key={idx}>{token}</React.Fragment>;
+      const syllables = syllabifyItalianWord(token);
+      return (
+        <React.Fragment key={idx}>
+          {syllables.map((syl, sIdx) => (
+            <span
+              key={sIdx}
+              className={sIdx % 2 === 0 ? 'text-white font-semibold' : 'text-[#38BDF8]'}
+            >
+              {syl}
+            </span>
+          ))}
+        </React.Fragment>
+      );
+    });
+  }
 
   if (bionicReading) {
     return text.split(/(\s+)/).map((token, idx) => {
@@ -301,11 +327,24 @@ export default function AccessibilitySettingsView({
         </div>
       </div>
 
-      {/* One-Click BES/DSA Presets */}
+      {/* Art. 9 GDPR & Art. 3 L. 170/2010 Privacy & Non-Diagnostic Safeguard */}
+      <div className="p-4 rounded-2xl bg-[#0D0E10] border border-[#222429] text-xs text-[#CBD5E1] leading-relaxed">
+        <strong className="text-white">Tutela dati particolari (Art. 9 GDPR) &amp; Legge 170/2010:</strong>{' '}
+        Quantaly salva esclusivamente preferenze tipografiche e visive tecniche neutre (es.{' '}
+        <span className="font-mono text-[#FF6B2B]">high-readability</span>,{' '}
+        <span className="font-mono text-[#FF6B2B]">focus-assist</span>) senza mai registrare
+        diagnosi cliniche o certificazioni sanitarie. Gli strumenti compensativi digitali supportano
+        lo studio quotidiano (Art. 5 L. 170/2010 e Dir. MIUR 27/12/2012) e non sostituiscono la
+        valutazione clinica riservata al SSN/ASL (Art. 3 L. 170/2010).
+      </div>
+
+      {/* One-Click Neutral Visual Presets */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[#FF6B2B]" />
-          <h3 className="font-display text-sm font-bold text-white">Profili Rapidi BES / DSA</h3>
+          <h3 className="font-display text-sm font-bold text-white">
+            Profili Rapidi di Leggibilità e Comfort Visivo
+          </h3>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {BES_PRESETS.map((preset) => (
@@ -313,7 +352,11 @@ export default function AccessibilitySettingsView({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset)}
-              className="text-left p-4 rounded-2xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] hover:border-[#FF6B2B]/60 transition-colors space-y-1"
+              className={`text-left p-4 rounded-2xl bg-[#0D0E10] hover:bg-[#141518] border transition-colors space-y-1 ${
+                settings.visualProfileId === preset.id
+                  ? 'border-[#FF6B2B]'
+                  : 'border-[#222429] hover:border-[#FF6B2B]/60'
+              }`}
             >
               <p className="font-display text-sm font-bold text-white">{preset.label}</p>
               <p className="text-xs text-[#9A9DA6] leading-snug">{preset.summary}</p>
@@ -515,6 +558,11 @@ export default function AccessibilitySettingsView({
                   key: 'bionicReading',
                   title: 'Modalità Bionic Reading',
                   desc: 'Evidenzia in grassetto la parte iniziale delle parole per guidare lo sguardo.',
+                },
+                {
+                  key: 'syllabification',
+                  title: 'Sillabazione algoritmica italiana (Colori alternati)',
+                  desc: 'Divide le parole in sillabe fonetiche bicolori nel lettore BES/DSA e nei PDF riconvertiti.',
                 },
                 {
                   key: 'focusHighlight',
@@ -814,7 +862,8 @@ export default function AccessibilitySettingsView({
             {renderPreviewText(
               'Quando caratteri, spaziatura tra parole, interlinea e filtri cromatici sono calibrati sulle esigenze BES e DSA, leggere appunti complessi di fisica, matematica o storia diventa fluido e meno faticoso.',
               Boolean(settings.bionicReading),
-              Boolean(settings.letterInversionHighlight)
+              Boolean(settings.letterInversionHighlight),
+              Boolean(settings.syllabification)
             )}
           </div>
         </section>

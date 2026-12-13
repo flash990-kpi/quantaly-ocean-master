@@ -52,21 +52,45 @@ function normalizePolicy(data: Partial<LegalPolicyDocument> | undefined): LegalP
   };
 }
 
+let cachedPolicy: { doc: LegalPolicyDocument; fetchedAt: number } | null = null;
+const POLICY_CACHE_TTL_MS = 5 * 60_000;
+
 export const legalService = {
   /**
-   * Real-time subscription to the global Privacy & Cookie Policy.
-   * Works for both unauthenticated visitors and signed-in users.
+   * Zero-WebSocket cached read of the global Privacy & Cookie Policy (5-min TTL).
+   * Eliminates persistent Firestore onSnapshot fan-out for unauthenticated visitors on /privacy.
+   */
+  async fetchLegalPolicy(forceRefresh = false): Promise<LegalPolicyDocument> {
+    if (!forceRefresh && cachedPolicy && Date.now() - cachedPolicy.fetchedAt < POLICY_CACHE_TTL_MS) {
+      return cachedPolicy.doc;
+    }
+    const ref = doc(db, LEGAL_POLICY_COLLECTION, LEGAL_POLICY_DOC_ID);
+    try {
+      const snap = await getDoc(ref);
+      const resolved = snap.exists()
+        ? normalizePolicy(snap.data() as Partial<LegalPolicyDocument>)
+        : DEFAULT_LEGAL_POLICY;
+      cachedPolicy = { doc: resolved, fetchedAt: Date.now() };
+      return resolved;
+    } catch (err) {
+      logFirestoreError(err, OperationType.GET, `${LEGAL_POLICY_COLLECTION}/${LEGAL_POLICY_DOC_ID}`);
+      return cachedPolicy?.doc || DEFAULT_LEGAL_POLICY;
+    }
+  },
+
+  /**
+   * Real-time subscription used strictly when Admin Editor is unlocked.
    */
   subscribeLegalPolicy(onUpdate: (policy: LegalPolicyDocument) => void): () => void {
     const ref = doc(db, LEGAL_POLICY_COLLECTION, LEGAL_POLICY_DOC_ID);
     return onSnapshot(
       ref,
       (snap) => {
-        if (snap.exists()) {
-          onUpdate(normalizePolicy(snap.data() as Partial<LegalPolicyDocument>));
-        } else {
-          onUpdate(DEFAULT_LEGAL_POLICY);
-        }
+        const resolved = snap.exists()
+          ? normalizePolicy(snap.data() as Partial<LegalPolicyDocument>)
+          : DEFAULT_LEGAL_POLICY;
+        cachedPolicy = { doc: resolved, fetchedAt: Date.now() };
+        onUpdate(resolved);
       },
       (err) => {
         logFirestoreError(err, OperationType.GET, `${LEGAL_POLICY_COLLECTION}/${LEGAL_POLICY_DOC_ID}`);
@@ -156,18 +180,28 @@ export const legalService = {
       const raw = window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<CookieConsentPreferences>;
+      const consentedAt = parsed.consentedAt;
+      if (!consentedAt) return null;
+      // Garante Cookie Guidelines (Provv. 231/2021, Par. 6.2): non-reiteration window of 6 months (180 days)
+      const consentedMs = Date.parse(consentedAt);
+      const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
+      if (!Number.isFinite(consentedMs) || Date.now() - consentedMs > SIX_MONTHS_MS) {
+        return null;
+      }
       return {
         essential: true,
         preferences: Boolean(parsed.preferences),
         workspace: Boolean(parsed.workspace),
-        consentedAt: parsed.consentedAt || new Date().toISOString(),
+        consentedAt,
       };
     } catch {
       return null;
     }
   },
 
-  saveCookieConsent(prefs: Omit<CookieConsentPreferences, 'essential' | 'consentedAt'>): CookieConsentPreferences {
+  saveCookieConsent(
+    prefs: Omit<CookieConsentPreferences, 'essential' | 'consentedAt'>
+  ): CookieConsentPreferences {
     const next: CookieConsentPreferences = {
       essential: true,
       preferences: Boolean(prefs.preferences),
@@ -182,5 +216,11 @@ export const legalService = {
       }
     }
     return next;
+  },
+
+  openCookieConsentBanner(): void {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('quantaly:open-cookie-banner'));
+    }
   },
 };

@@ -198,6 +198,28 @@ export const signInWithGoogleWorkspace = async () => {
   return { user: result.user, accessToken: cachedAccessToken };
 };
 
+/**
+ * Returns HTTP headers including `Authorization: Bearer <Firebase ID Token>`
+ * for server-authoritative API routes (/api/ai, /api/moderation, /api/awards/wall, /api/marketplace/*).
+ */
+export async function getFirebaseAuthHeaders(
+  extraHeaders: Record<string, string> = {}
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  };
+  try {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+  } catch {
+    // Unauthenticated or demo session
+  }
+  return headers;
+}
+
 export {
   signInWithPopup,
   signInWithRedirect,

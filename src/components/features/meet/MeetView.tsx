@@ -800,8 +800,13 @@ export default function MeetView({
                 </p>
               )}
               {lessonSummary && (
-                <div className="pt-3 border-t border-[#1E2026] text-xs text-[#E5E7EB] leading-relaxed whitespace-pre-wrap">
-                  {lessonSummary}
+                <div className="pt-3 border-t border-[#1E2026] space-y-1.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#FF6B2B]">
+                    Sintesi generata da IA assistiva (Art. 50 Reg. UE 2024/1689) · PII oscurati · Verifica docente/studente richiesta
+                  </p>
+                  <div className="text-xs text-[#E5E7EB] leading-relaxed whitespace-pre-wrap">
+                    {lessonSummary}
+                  </div>
                 </div>
               )}
             </div>

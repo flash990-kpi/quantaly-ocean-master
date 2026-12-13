@@ -1,4 +1,4 @@
-# QUANTALY v2.6 — Presentazione Completa per Scuole, Studenti, Docenti e Famiglie
+# QUANTALY v3.0 — Presentazione Completa per Scuole, Studenti, Docenti e Famiglie
 
 > **Un solo ecosistema scolastico digitale, 100% integrato con Google Workspace, accessibile nativamente per studenti BES/DSA, protetto da crittografia end-to-end e installabile su qualsiasi smartphone come app nativa.**
 
@@ -35,15 +35,16 @@
 
 La vita scolastica moderna è spesso frammentata in decine di strumenti scollegati: un'app per le videochiamate, una per gli appunti, un'altra per il calendario, chat informali poco sicure, piattaforme di verifica separate e strumenti di accessibilità esterni difficili da configurare per gli studenti con **BES (Bisogni Educativi Speciali)** o **DSA (Disturbi Specifici dell'Apprendimento)**.
 
-**Quantaly (versione 2.6)** nasce per risolvere questa frammentazione unendo in un'unica piattaforma elegante, veloce e inclusiva:
+**Quantaly (versione 3.0)** nasce per risolvere questa frammentazione unendo in un'unica piattaforma elegante, veloce e inclusiva:
 
 - **Integrazione diretta e nativa con l'intero ecosistema Google Workspace** (Classroom, Drive, Docs, Calendar, Tasks, Meet, Forms, Gmail, Contacts, Slides e Chat) — **senza provider esterni di terze parti** come Jitsi o servizi video alternativi.
-- **Motore di Accessibilità Adattiva BES/DSA** tra i più completi del settore EdTech, applicato in tempo reale a tutta l'interfaccia e sincronizzato nel cloud del proprio account.
+- **Motore di Accessibilità Adattiva BES/DSA & Neuro-Semantic Reflow**: sillabazione algoritmica italiana bicolore, lettura Karaoke sincronizzata parola per parola (TTS), lettere speculari `b/d/p/q`, Bionic Reading e **riconversione definitiva istantanea dei PDF sbloccati nel Vault offline (IndexedDB)** secondo il proprio profilo BES/DSA.
 - **Atmosfera visiva rilassante con animazioni Aurora Boreale personalizzabili**, progettata per ridurre lo stress visivo e rendere lo studio piacevole, sempre disattivabile con un tocco.
-- **Messaggistica privata con crittografia End-to-End di livello bancario**, basata su un **Codice Utente Permanente** univoco assegnato all'iscrizione (`QNT-XXXXXX`).
-- **Economia didattica premiale (`$QNT`)** che valorizza la collaborazione tra pari (condivisione appunti PDF, quiz della community, sfide STEM nei Quantaly Awards).
-- **Tecnologia PWA (Progressive Web App) di fascia alta**, installabile direttamente su iPhone, iPad, Android, Windows e macOS senza passare dagli store, con supporto offline e aggiornamenti sicuri che non interrompono mai il lavoro in corso.
-- **Trasparenza legale totale**, con pagina Privacy & Cookie Policy pubblica (accessibile anche senza login) e pannello protetto per il titolare del trattamento, con aggiornamento istantaneo in tempo reale per tutti gli utenti.
+- **Messaggistica privata Zero-Trust E2EE v3**, con chiavi hardware/browser non estraibili, segretezza effimera per messaggio e **Codice Utente Permanente ad alta sicurezza** (`QNT-XXXX-XXXX`).
+- **Tutor AI Socratico con verificatore matematico deterministico** che guida lo studente al ragionamento senza mai fornire calcoli sbagliati.
+- **Economia didattica premiale (`$QNT`) & Quantaly Awards certificati lato server**, con anti-cheat anti-replay e anti-duplicazione appunti.
+- **Tecnologia PWA (Progressive Web App) di fascia alta** installabile su iPhone, iPad, Android, Windows e macOS, con aggiornamento discreto che non interrompe mai il lavoro in corso.
+- **Conformità MIUR & DPIA GDPR 1-Click**, con Codice Meccanografico scolastico, pagina Privacy & Cookie pubblica e generazione automatica del PDF **DPIA Art. 35 & Registro Trattamenti Art. 30** per il Dirigente Scolastico e il DPO.
 
 ---
 

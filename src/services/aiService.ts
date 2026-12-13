@@ -1,7 +1,12 @@
+import { getFirebaseAuthHeaders } from '@/lib/firebase';
+import type { MathVerificationResult } from '@/lib/mathVerifier';
+
 export interface AiCompletionParams {
   prompt: string;
   systemPrompt?: string;
   jsonMode?: boolean;
+  mode?: 'standard' | 'socratic';
+  mathExpression?: string;
   category?: string;
   temperature?: number;
 }
@@ -9,6 +14,9 @@ export interface AiCompletionParams {
 export interface AiCompletionResult {
   text: string;
   source: string;
+  verifiedMath?: MathVerificationResult;
+  aiGenerated?: boolean;
+  aiNotice?: string;
 }
 
 const DEFAULT_TASK_STEPS = [
@@ -25,9 +33,10 @@ const DEFAULT_AUDIO_CHUNKS = [
 ];
 
 async function requestAi(params: AiCompletionParams): Promise<AiCompletionResult> {
+  const authHeaders = await getFirebaseAuthHeaders();
   const res = await fetch('/api/ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(params),
   });
   if (!res.ok) {
@@ -47,6 +56,19 @@ function parseJsonSafely<T>(raw: unknown): T | null {
 }
 
 export const aiService = {
+  async socraticTutor(
+    prompt: string,
+    mathExpression?: string,
+    category = 'Matematica'
+  ): Promise<AiCompletionResult> {
+    return requestAi({
+      prompt,
+      mode: 'socratic',
+      mathExpression,
+      category,
+    });
+  },
+
   async decomposeTask(taskTitle: string, category = 'Generale'): Promise<string[]> {
     try {
       const data = await requestAi({

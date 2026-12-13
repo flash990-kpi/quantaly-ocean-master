@@ -1,4 +1,4 @@
-# QUANTALY v2.6 — Documentazione Tecnica, Architettura & Manuale di Ingegneria
+# QUANTALY v3.0 — Documentazione Tecnica, Architettura & Manuale di Ingegneria
 
 > **Specifica ingegneristica completa per sviluppatori, architetti software, security engineer e DevOps.**  
 > Ogni file, schema, collezione Firestore, regola di sicurezza, algoritmo crittografico, endpoint REST, scope OAuth e strategia Service Worker documentato di seguito riflette **esattamente** l'implementazione verificata nel repository.
@@ -486,3 +486,38 @@ npm run start
    - Aprire `/privacy` in finestra anonima (conferma lettura pubblica GDPR senza login).
    - Verificare registrazione Service Worker `quantaly-pwa-v2.6` in DevTools → Application → Service Workers.
    - Eseguire Lighthouse PWA & Accessibility audit su viewport mobile.
+
+---
+
+## 16. Aggiornamento Architetturale Quantaly v3.0 (Hardening di Produzione & Innovazioni EdTech)
+
+La release **v3.0** introduce un consolidamento profondo su scalabilità Firestore, sicurezza Zero-Trust e 5 innovazioni EdTech native:
+
+### 16.1 Scalabilità Marketplace, Paywall & Deduplicazione Contenuti
+- **Split Catalogo / Payload (`marketplace_items` vs `marketplace_contents`)**: i documenti del catalogo pubblico contengono solo metadati leggeri (eliminando l'egress Base64 dalla lista catalogo). Il contenuto integrale (`pdfDataUrl`, `extractedText`) vive in `marketplace_contents/{itemId}`, protetto in `firestore.rules` da verifica server-side `authorUid == auth.uid || exists(.../purchases/$(itemId))`.
+- **Contatore Vendite Distribuito (Sharded Counters)**: gli acquisti incrementano uno shard casuale in `marketplace_items/{itemId}/sales_shards/{0..9}` per superare il limite Firestore di 1 write/sec per singolo documento.
+- **Anti-Farming Deduplicazione SHA-256**: `marketplace_content_hashes/{hashHex}` impedisce di ricaricare gli stessi appunti per accumulare indebitamente crediti `+50 $QNT`.
+- **Local-First IndexedDB Vault (`src/lib/localVaultDb.ts`)**: i PDF sbloccati e i PDF BES/DSA riconvertiti sono archiviati in IndexedDB (`quantaly_local_vault_v3`) superando il tetto di 5 MB del `localStorage`.
+
+### 16.2 Zero-Trust E2EE v3 & Codici CSPRNG ad Alta Entropia
+- **Rimozione definitiva del fallback deterministico `pairId`**: nessun messaggio viene mai cifrato con chiavi derivabili da `pairId`.
+- **Chiavi Private Non-Estraibili in IndexedDB (`quantaly_e2ee_keystore_v3`)**: le chiavi ECDH P-256 sono generate con `extractable: false` tramite Web Crypto API e salvate come `CryptoKey` in IndexedDB (con rimozione automatica dei vecchi JWK da `localStorage`).
+- **Per-Message Ephemeral ECDH Forward Secrecy (`v3-ephemeral`)**: ogni messaggio genera una CEK simmetrica AES-256-GCM effimera a 256 bit incapsulata separatamente per destinatario e mittente tramite ECDH effimero P-256.
+- **Codici Utente CSPRNG (`QNT-XXXX-XXXX`)**: entropia a 8 caratteri Crockford Base32 ($32^8 \approx 1,1 \times 10^{12}$ combinazioni) con lock atomico in `user_codes/{code}` (retrocompatibile con codici legacy a 6 caratteri).
+
+### 16.3 Quantaly Awards & The Wall 100% Server-Authoritative
+- `POST /api/awards/wall` (`action: 'get_stem_pack'`) **non invia mai** `correctOption` al client: sigilla `{ matchId, issuedAt, expectedAnswers }` in un `matchToken` cifrato **AES-256-GCM** (`AWARDS_MATCH_SECRET`).
+- `action: 'drop_the_wall'` verifica il tag GCM, blocca replay tramite `consumedMatchIds`, controlla il tempo trascorso (bloccando risposte bot `< 1.5s` o scadute `> 120s`) e calcola punteggio e `$QNT` esclusivamente sul server.
+
+### 16.4 Rate Limiting, Code Splitting & Zero-WebSocket su `/privacy`
+- **Sliding-Window Rate Limiting & Semantic TTL Cache (`src/lib/rateLimit.ts`)**: protezione contro abusi e burst applicata su `/api/ai`, `/api/moderation`, `/api/awards/wall`, `/api/marketplace/extract-pdf`, `/api/marketplace/convert-pdf`, `/api/legal/auth` e `/api/compliance/dpia`, con timeout circuit-breaker (`AbortController`) sulle chiamate NVIDIA NIM.
+- **Route/Tab Code Splitting (`next/dynamic`)**: tutte le 14 viste di `AppShell.tsx` vengono caricate su richiesta in chunk separati.
+- **Zero-WebSocket anonimi su `/privacy`**: visitatori e studenti leggono la policy via `getDoc` con cache client di 5 minuti; `onSnapshot` si attiva solo quando l'amministratore sblocca l'editor.
+
+### 16.5 Le 5 Innovazioni EdTech v3.0
+1. **Neuro-Semantic Reflow Engine (`src/lib/italianSyllabifier.ts` + `BesPdfReaderModal.tsx` + `besPdfConverter.ts`)**: sillabazione algoritmica fonetica italiana bicolore dal vivo e nei PDF BES/DSA riconvertiti + **Karaoke TTS sincronizzato parola per parola** (`utterance.onboundary`).
+2. **Tiered Hybrid AI Router (`src/lib/hybridAiRouter.ts`)**: rilevamento capacità WebGPU/RAM del dispositivo + pre-filtro tossicità deterministico Tier-0 a 0ms lato client prima delle chiamate server.
+3. **Motore Pedagogico Socratico + Verificatore Matematico Deterministico (`src/lib/mathVerifier.ts` + `/api/ai`)**: modalità `mode: 'socratic'` abbinata a un parser matematico ricorsivo zero-`eval` che valida equazioni ed espressioni prima della risposta del tutor.
+4. **Local-First IndexedDB Vault**: lettura istantanea offline e riconversione BES/DSA di grandi PDF nel Vault.
+5. **MIUR Multi-Tenancy & Compliance-as-Code DPIA PDF (`/api/compliance/dpia`)**: supporto Codice Meccanografico MIUR nel profilo (`schoolCode`) ed esportazione 1-click del documento PDF **DPIA Art. 35 & Registro Trattamenti Art. 30 GDPR**.
+
