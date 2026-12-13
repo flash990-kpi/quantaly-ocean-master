@@ -1,9 +1,18 @@
 /**
- * Quantaly Enterprise Google Workspace Service Integration Logic
- * Type-safe client API helpers for Google Workspace REST endpoints.
+ * Quantaly Google Workspace Service Integration
+ * Direct client-side REST API helpers authenticated via in-memory Google OAuth access token.
  */
 
 import { getCachedAccessToken } from './firebase';
+
+export class WorkspaceAuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.name = 'WorkspaceAuthError';
+    this.status = status;
+  }
+}
 
 export interface WorkspaceApiOptions {
   accessToken?: string;
@@ -22,10 +31,23 @@ export interface CreateCalendarEventPayload {
   };
 }
 
+export interface MeetSpaceResponse {
+  name: string;
+  meetingUri: string;
+  meetingCode: string;
+  config?: {
+    accessType?: string;
+    entryPointAccess?: string;
+  };
+}
+
 const getAuthHeader = (options?: WorkspaceApiOptions) => {
   const token = options?.accessToken || getCachedAccessToken();
   if (!token) {
-    throw new Error('Google Workspace Access Token non disponibile. Effettua il login con Google.');
+    throw new WorkspaceAuthError(
+      'Sessione Google Workspace non attiva. Clicca su "Connetti Google Workspace" per sincronizzare i tuoi dati reali.',
+      401
+    );
   }
   return {
     Authorization: `Bearer ${token}`,
@@ -33,17 +55,47 @@ const getAuthHeader = (options?: WorkspaceApiOptions) => {
   };
 };
 
+async function handleGoogleResponse<T>(res: Response, apiName: string): Promise<T> {
+  if (res.status === 401) {
+    throw new WorkspaceAuthError(
+      `Token Google scaduto per ${apiName}. Riconnetti Google Workspace.`,
+      401
+    );
+  }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const errJson = await res.json();
+      detail = errJson?.error?.message || detail;
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(`${apiName} (${res.status}): ${detail}`);
+  }
+  if (res.status === 204) {
+    return {} as T;
+  }
+  return res.json() as Promise<T>;
+}
+
 // 1. Google Drive API
 export const driveService = {
   async listFiles(query = '', pageSize = 20, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
     const q = query ? `&q=${encodeURIComponent(query)}` : '';
     const res = await fetch(
-      `https://www.googleapis.com/drive/v3/files?pageSize=${pageSize}${q}&fields=files(id,name,mimeType,webViewLink,iconLink,createdTime,modifiedTime)`,
+      `https://www.googleapis.com/drive/v3/files?pageSize=${pageSize}${q}&orderBy=modifiedTime%20desc&fields=files(id,name,mimeType,webViewLink,iconLink,createdTime,modifiedTime)`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Drive API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      files?: Array<{
+        id: string;
+        name: string;
+        mimeType: string;
+        webViewLink?: string;
+        modifiedTime?: string;
+      }>;
+    }>(res, 'Google Drive');
   },
 
   async getFileMetadata(fileId: string, options?: WorkspaceApiOptions) {
@@ -52,8 +104,7 @@ export const driveService = {
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,webViewLink,size,createdTime`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Drive File Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<Record<string, unknown>>(res, 'Google Drive');
   },
 };
 
@@ -65,18 +116,7 @@ export const gmailService = {
       `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Gmail API Error: ${res.statusText}`);
-    return res.json();
-  },
-
-  async getMessage(messageId: string, options?: WorkspaceApiOptions) {
-    const headers = getAuthHeader(options);
-    const res = await fetch(
-      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}`,
-      { headers }
-    );
-    if (!res.ok) throw new Error(`Gmail Message Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{ messages?: Array<{ id: string }> }>(res, 'Gmail');
   },
 
   async sendEmail(to: string, subject: string, bodyText: string, options?: WorkspaceApiOptions) {
@@ -104,8 +144,7 @@ export const gmailService = {
       headers,
       body: JSON.stringify({ raw: rawEmail }),
     });
-    if (!res.ok) throw new Error(`Gmail Send Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{ id: string }>(res, 'Gmail');
   },
 };
 
@@ -113,7 +152,7 @@ export const gmailService = {
 export const calendarService = {
   async listEvents(
     timeMin = new Date().toISOString(),
-    maxResults = 15,
+    maxResults = 20,
     options?: WorkspaceApiOptions
   ) {
     const headers = getAuthHeader(options);
@@ -121,8 +160,18 @@ export const calendarService = {
       `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin)}&maxResults=${maxResults}&orderBy=startTime&singleEvents=true`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Calendar API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      items?: Array<{
+        id: string;
+        summary: string;
+        description?: string;
+        start?: { dateTime?: string; date?: string };
+        end?: { dateTime?: string; date?: string };
+        hangoutLink?: string;
+        htmlLink?: string;
+        conferenceData?: { entryPoints?: Array<{ uri?: string }> };
+      }>;
+    }>(res, 'Google Calendar');
   },
 
   async createEvent(event: CreateCalendarEventPayload, options?: WorkspaceApiOptions) {
@@ -136,8 +185,43 @@ export const calendarService = {
         body: JSON.stringify(event),
       }
     );
-    if (!res.ok) throw new Error(`Calendar Create Event Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      id: string;
+      summary: string;
+      start?: { dateTime?: string; date?: string };
+      end?: { dateTime?: string; date?: string };
+      hangoutLink?: string;
+      htmlLink?: string;
+      conferenceData?: { entryPoints?: Array<{ uri?: string }> };
+    }>(res, 'Google Calendar');
+  },
+
+  async deleteEvent(eventId: string, options?: WorkspaceApiOptions) {
+    const headers = getAuthHeader(options);
+    const res = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
+      { method: 'DELETE', headers }
+    );
+    return handleGoogleResponse<Record<string, never>>(res, 'Google Calendar');
+  },
+
+  async createMeetSession(summary: string, options?: WorkspaceApiOptions) {
+    const start = new Date();
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    return this.createEvent(
+      {
+        summary,
+        start: { dateTime: start.toISOString() },
+        end: { dateTime: end.toISOString() },
+        conferenceData: {
+          createRequest: {
+            requestId: `quantaly-meet-${Date.now()}`,
+            conferenceSolutionKey: { type: 'hangoutsMeet' },
+          },
+        },
+      },
+      options
+    );
   },
 };
 
@@ -149,65 +233,81 @@ export const docsService = {
       `https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Docs API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      documentId: string;
+      title: string;
+      body?: {
+        content?: Array<{
+          paragraph?: { elements?: Array<{ textRun?: { content?: string } }> };
+        }>;
+      };
+    }>(res, 'Google Docs');
   },
 
-  async createDocument(title: string, options?: WorkspaceApiOptions) {
+  async createDocument(title: string, initialText?: string, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
     const res = await fetch('https://docs.googleapis.com/v1/documents', {
       method: 'POST',
       headers,
       body: JSON.stringify({ title }),
     });
-    if (!res.ok) throw new Error(`Docs Create Error: ${res.statusText}`);
-    return res.json();
-  },
-};
-
-// 5. Google Slides API
-export const slidesService = {
-  async getPresentation(presentationId: string, options?: WorkspaceApiOptions) {
-    const headers = getAuthHeader(options);
-    const res = await fetch(
-      `https://slides.googleapis.com/v1/presentations/${encodeURIComponent(presentationId)}`,
-      { headers }
+    const created = await handleGoogleResponse<{ documentId: string; title: string }>(
+      res,
+      'Google Docs'
     );
-    if (!res.ok) throw new Error(`Slides API Error: ${res.statusText}`);
-    return res.json();
-  },
 
-  async createPresentation(title: string, options?: WorkspaceApiOptions) {
-    const headers = getAuthHeader(options);
-    const res = await fetch('https://slides.googleapis.com/v1/presentations', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ title }),
-    });
-    if (!res.ok) throw new Error(`Slides Create Error: ${res.statusText}`);
-    return res.json();
+    if (initialText && created.documentId) {
+      await fetch(
+        `https://docs.googleapis.com/v1/documents/${encodeURIComponent(created.documentId)}:batchUpdate`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            requests: [
+              {
+                insertText: {
+                  location: { index: 1 },
+                  text: initialText,
+                },
+              },
+            ],
+          }),
+        }
+      ).catch(() => null);
+    }
+
+    return created;
   },
 };
 
-// 6. Google Tasks API
+// 5. Google Tasks API
 export const tasksService = {
   async listTaskLists(options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
-    const res = await fetch('https://tasks.googleapis.com/tasks/v1/users/@default/lists', {
+    const res = await fetch('https://tasks.googleapis.com/tasks/v1/users/@me/lists', {
       headers,
     });
-    if (!res.ok) throw new Error(`Tasks API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{ items?: Array<{ id: string; title: string }> }>(
+      res,
+      'Google Tasks'
+    );
   },
 
   async listTasks(tasklistId = '@default', options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
     const res = await fetch(
-      `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(tasklistId)}/tasks`,
+      `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(tasklistId)}/tasks?showCompleted=true&showHidden=false&maxResults=30`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Tasks List Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      items?: Array<{
+        id: string;
+        title: string;
+        notes?: string;
+        status?: string;
+        due?: string;
+      }>;
+    }>(res, 'Google Tasks');
   },
 
   async createTask(
@@ -225,33 +325,43 @@ export const tasksService = {
         body: JSON.stringify({ title, notes }),
       }
     );
-    if (!res.ok) throw new Error(`Tasks Create Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      id: string;
+      title: string;
+      notes?: string;
+      status?: string;
+    }>(res, 'Google Tasks');
+  },
+
+  async updateTaskStatus(
+    taskId: string,
+    status: 'needsAction' | 'completed',
+    tasklistId = '@default',
+    options?: WorkspaceApiOptions
+  ) {
+    const headers = getAuthHeader(options);
+    const res = await fetch(
+      `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(tasklistId)}/tasks/${encodeURIComponent(taskId)}`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status }),
+      }
+    );
+    return handleGoogleResponse<{ id: string; status: string }>(res, 'Google Tasks');
+  },
+
+  async deleteTask(taskId: string, tasklistId = '@default', options?: WorkspaceApiOptions) {
+    const headers = getAuthHeader(options);
+    const res = await fetch(
+      `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(tasklistId)}/tasks/${encodeURIComponent(taskId)}`,
+      { method: 'DELETE', headers }
+    );
+    return handleGoogleResponse<Record<string, never>>(res, 'Google Tasks');
   },
 };
 
-// 7. Google Chat API
-export const chatService = {
-  async listSpaces(options?: WorkspaceApiOptions) {
-    const headers = getAuthHeader(options);
-    const res = await fetch('https://chat.googleapis.com/v1/spaces', { headers });
-    if (!res.ok) throw new Error(`Chat API Error: ${res.statusText}`);
-    return res.json();
-  },
-
-  async sendMessage(spaceName: string, text: string, options?: WorkspaceApiOptions) {
-    const headers = getAuthHeader(options);
-    const res = await fetch(`https://chat.googleapis.com/v1/${spaceName}/messages`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok) throw new Error(`Chat Send Message Error: ${res.statusText}`);
-    return res.json();
-  },
-};
-
-// 8. Google Forms API
+// 6. Google Forms API
 export const formsService = {
   async getForm(formId: string, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
@@ -259,36 +369,67 @@ export const formsService = {
       `https://forms.googleapis.com/v1/forms/${encodeURIComponent(formId)}`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Forms API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      formId: string;
+      info?: { title?: string; description?: string };
+      items?: Array<{
+        title?: string;
+        questionItem?: {
+          question?: {
+            choiceQuestion?: { options?: Array<{ value: string }> };
+          };
+        };
+      }>;
+    }>(res, 'Google Forms');
   },
 
-  async listResponses(formId: string, options?: WorkspaceApiOptions) {
+  async createForm(title: string, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
-    const res = await fetch(
-      `https://forms.googleapis.com/v1/forms/${encodeURIComponent(formId)}/responses`,
-      { headers }
-    );
-    if (!res.ok) throw new Error(`Forms Responses Error: ${res.statusText}`);
-    return res.json();
+    const res = await fetch('https://forms.googleapis.com/v1/forms', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        info: {
+          title,
+          documentTitle: title,
+        },
+      }),
+    });
+    return handleGoogleResponse<{
+      formId: string;
+      responderUri?: string;
+      info?: { title?: string };
+    }>(res, 'Google Forms');
   },
 };
 
-// 9. Google Meet API
+// 7. Google Meet REST API v2
 export const meetService = {
-  async createSpace(options?: WorkspaceApiOptions) {
+  async createSpace(options?: WorkspaceApiOptions): Promise<MeetSpaceResponse> {
     const headers = getAuthHeader(options);
     const res = await fetch('https://meet.googleapis.com/v2/spaces', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ config: { accessType: 'OPEN' } }),
+      body: JSON.stringify({
+        config: {
+          accessType: 'OPEN',
+        },
+      }),
     });
-    if (!res.ok) throw new Error(`Meet API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<MeetSpaceResponse>(res, 'Google Meet');
+  },
+
+  async getSpace(spaceNameOrCode: string, options?: WorkspaceApiOptions): Promise<MeetSpaceResponse> {
+    const headers = getAuthHeader(options);
+    const path = spaceNameOrCode.startsWith('spaces/')
+      ? spaceNameOrCode
+      : `spaces/${encodeURIComponent(spaceNameOrCode)}`;
+    const res = await fetch(`https://meet.googleapis.com/v2/${path}`, { headers });
+    return handleGoogleResponse<MeetSpaceResponse>(res, 'Google Meet');
   },
 };
 
-// 10. Contacts / People API
+// 8. Google Contacts / People API
 export const contactsService = {
   async listContacts(pageSize = 30, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
@@ -296,42 +437,78 @@ export const contactsService = {
       `https://people.googleapis.com/v1/people/me/connections?pageSize=${pageSize}&personFields=names,emailAddresses,photos,phoneNumbers`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Contacts API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      connections?: Array<{
+        resourceName: string;
+        names?: Array<{ displayName?: string }>;
+        emailAddresses?: Array<{ value?: string }>;
+        photos?: Array<{ url?: string }>;
+      }>;
+    }>(res, 'Google Contacts');
   },
 };
 
-// 11. Google Picker API Helper
-export const pickerService = {
-  getPickerConfig(options?: WorkspaceApiOptions) {
-    const token = options?.accessToken || getCachedAccessToken();
-    return {
-      token,
-      developerKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY || '',
-      viewId: 'DOCS',
-    };
-  },
-};
-
-// 12. Google Classroom API
+// 9. Google Classroom API
 export const classroomService = {
   async listCourses(pageSize = 20, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
     const res = await fetch(
-      `https://classroom.googleapis.com/v1/courses?pageSize=${pageSize}`,
+      `https://classroom.googleapis.com/v1/courses?courseStates=ACTIVE&pageSize=${pageSize}`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Classroom API Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      courses?: Array<{
+        id: string;
+        name: string;
+        section?: string;
+        room?: string;
+        alternateLink?: string;
+        enrollmentCode?: string;
+      }>;
+    }>(res, 'Google Classroom');
+  },
+
+  async createCourse(
+    payload: { name: string; section?: string; room?: string },
+    options?: WorkspaceApiOptions
+  ) {
+    const headers = getAuthHeader(options);
+    const res = await fetch('https://classroom.googleapis.com/v1/courses', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: payload.name,
+        section: payload.section,
+        room: payload.room,
+        ownerId: 'me',
+        courseState: 'ACTIVE',
+      }),
+    });
+    return handleGoogleResponse<{
+      id: string;
+      name: string;
+      section?: string;
+      enrollmentCode?: string;
+      alternateLink?: string;
+    }>(res, 'Google Classroom');
   },
 
   async listCourseWork(courseId: string, options?: WorkspaceApiOptions) {
     const headers = getAuthHeader(options);
     const res = await fetch(
-      `https://classroom.googleapis.com/v1/courses/${encodeURIComponent(courseId)}/courseWork`,
+      `https://classroom.googleapis.com/v1/courses/${encodeURIComponent(courseId)}/courseWork?pageSize=10`,
       { headers }
     );
-    if (!res.ok) throw new Error(`Classroom CourseWork Error: ${res.statusText}`);
-    return res.json();
+    return handleGoogleResponse<{
+      courseWork?: Array<{
+        id: string;
+        courseId: string;
+        title: string;
+        description?: string;
+        alternateLink?: string;
+        maxPoints?: number;
+        dueDate?: { year: number; month: number; day: number };
+      }>;
+    }>(res, 'Google Classroom');
   },
 };

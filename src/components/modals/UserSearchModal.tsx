@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, UserPlus, CheckCircle } from 'lucide-react';
+import { Search, UserPlus, CheckCircle2, X } from 'lucide-react';
 import { userService, type PublicUserSummary } from '@/services/userService';
 
 interface UserSearchModalProps {
@@ -29,9 +29,12 @@ export default function UserSearchModal({
     setLoading(true);
     setHasSearched(true);
     try {
-      const users = await userService.listUsers(currentUserUid, 30);
+      const users = await userService.listUsers(currentUserUid, 40);
       const filtered = users.filter(
-        (u) => u.displayName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+        (u) =>
+          u.displayName.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.userCode.toLowerCase().includes(q)
       );
       setResults(filtered);
     } finally {
@@ -45,74 +48,79 @@ export default function UserSearchModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 max-w-lg w-full space-y-4 animate-in fade-in">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <h3 className="font-bold text-sm text-white flex items-center gap-2">
-            <Search className="w-4 h-4 text-cyan-400" /> Ricerca Utenti & Invio Inviti
+    <div
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+        <div className="flex items-center justify-between pb-3 border-b border-[#1E2026]">
+          <h3 className="font-display text-base font-bold text-white">
+            Cerca utenti nella scuola
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white text-xs font-bold"
+            className="text-[#9A9DA6] hover:text-white p-1 rounded-md transition-colors"
+            aria-label="Chiudi ricerca"
           >
-            ✕ Chiudi
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-[#6B6E77] absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Cerca per nome o email utente..."
+              placeholder="Cerca per nome, email o codice QNT-..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              className="w-full bg-[#050506] border border-[#222429] rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-all disabled:opacity-50"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors disabled:opacity-50"
           >
             Cerca
           </button>
         </form>
 
-        <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+        <div className="max-h-72 overflow-y-auto divide-y divide-[#1E2026]">
           {loading ? (
-            <p className="text-xs text-slate-400 text-center py-4">
-              Ricerca in corso su Firestore...
-            </p>
+            <p className="text-xs text-[#9A9DA6] text-center py-8">Ricerca su Firestore...</p>
           ) : results.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-4">
+            <p className="text-xs text-[#6B6E77] text-center py-8">
               {hasSearched
                 ? 'Nessun utente trovato con questo criterio.'
-                : 'Inserisci un nome o un indirizzo email per cercare.'}
+                : 'Inserisci un nome, email o codice QNT-XXXXXX per cercare.'}
             </p>
           ) : (
             results.map((u) => (
               <div
                 key={u.uid}
-                className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between text-xs"
+                className="py-3 flex items-center justify-between gap-3 text-sm"
               >
-                <div className="min-w-0 pr-2">
-                  <p className="font-bold text-white truncate">{u.displayName}</p>
-                  <p className="text-[10px] text-slate-400 truncate">{u.email}</p>
+                <div className="min-w-0">
+                  <p className="font-semibold text-white truncate">{u.displayName}</p>
+                  <p className="text-xs text-[#6B6E77] truncate">
+                    {u.email} · <span className="font-mono text-[#FF6B2B]">{u.userCode}</span>
+                  </p>
                 </div>
 
                 {sentMap[u.uid] ? (
-                  <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1 flex-shrink-0">
-                    <CheckCircle className="w-3.5 h-3.5" /> Invito Inviato
+                  <span className="text-xs text-emerald-400 font-medium flex items-center gap-1.5 flex-shrink-0">
+                    <CheckCircle2 className="w-4 h-4" /> Invitato
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => handleInvite(u)}
-                    className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-[11px] transition-all flex items-center gap-1 flex-shrink-0"
+                    className="px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white text-xs font-medium flex items-center gap-1.5 transition-colors flex-shrink-0"
                   >
-                    <UserPlus className="w-3.5 h-3.5" /> Connetti
+                    <UserPlus className="w-3.5 h-3.5 text-[#FF6B2B]" /> Connetti
                   </button>
                 )}
               </div>

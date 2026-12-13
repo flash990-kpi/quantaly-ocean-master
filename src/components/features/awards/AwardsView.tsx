@@ -3,457 +3,639 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Trophy,
-  ShieldAlert,
-  Clock,
+  Play,
   Users,
-  Sparkles,
-  Award,
-  Lock,
-  Radio,
-  CheckCircle2,
-  FastForward,
+  ShieldCheck,
+  AlertTriangle,
+  Copy,
+  Check,
+  Clock,
+  RotateCcw,
+  Coins,
 } from 'lucide-react';
-import type { StemQuestion, UserProfile, WallSphere } from '@/types';
-import { calendarService } from '@/lib/workspaceService';
-import { awardsService } from '@/services/awardsService';
+import { awardsService, type WallDropResult } from '@/services/awardsService';
 import { useToast } from '@/context/ToastContext';
+import type {
+  AwardsLeaderboardEntry,
+  AwardsRoom,
+  StemQuestion,
+  UserProfile,
+} from '@/types';
 
 interface AwardsViewProps {
   user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => void;
+  onRewardTokens: (amount: number, reason: string) => Promise<void> | void;
 }
 
-type ArenaState = 'lobby' | 'countdown' | 'in_progress' | 'the_wall' | 'completed';
+type AwardsPhase = 'lobby' | 'challenge' | 'wall' | 'results';
 
-const ARENA_COMPLETION_BONUS = 500;
-const STEM_CORRECT_BONUS = 150;
+const MATCH_DURATION_SECONDS = 90;
 
 export default function AwardsView({ user, onRewardTokens }: AwardsViewProps) {
   const { toast } = useToast();
-  const [eventState, setEventState] = useState<ArenaState>('lobby');
+  const [phase, setPhase] = useState<AwardsPhase>('lobby');
+  const [leaderboard, setLeaderboard] = useState<AwardsLeaderboardEntry[]>([]);
 
-  const [readyUsersCount, setReadyUsersCount] = useState(3);
-  const [stabilizationCountdown, setStabilizationCountdown] = useState(180);
-  const [matchTimer, setMatchTimer] = useState(3600);
-  const [cheatViolationsCount, setCheatViolationsCount] = useState(0);
-  const [cheatWarning, setCheatWarning] = useState<string | null>(null);
+  const [squadRoom, setSquadRoom] = useState<AwardsRoom | null>(null);
+  const [joinCode, setJoinCode] = useState('');
+  const [copiedSquad, setCopiedSquad] = useState(false);
+  const [loadingSquad, setLoadingSquad] = useState(false);
 
-  const [stemQuestion, setStemQuestion] = useState<StemQuestion | null>(null);
+  const [questions, setQuestions] = useState<StemQuestion[]>([]);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [answerSubmitted, setAnswerSubmitted] = useState<'correct' | 'wrong' | null>(null);
+  const [timeLeft, setTimeLeft] = useState(MATCH_DURATION_SECONDS);
+  const [violations, setViolations] = useState(0);
+  const [loadingPack, setLoadingPack] = useState(false);
 
-  const [wallSpheres, setWallSpheres] = useState<WallSphere[]>([]);
-  const [isWallDropping, setIsWallDropping] = useState(false);
-  const [bonusTokensEarned, setBonusTokensEarned] = useState(0);
+  const [droppingWall, setDroppingWall] = useState(false);
+  const [wallResult, setWallResult] = useState<WallDropResult | null>(null);
 
-  const loadStemQuestion = useCallback(async () => {
-    const question = await awardsService.fetchStemQuestion();
-    if (question) {
-      setStemQuestion(question);
-    }
-  }, []);
-
-  // Anti-Cheat Event Listeners (properly cleaned up on unmount/state change)
   useEffect(() => {
-    if (eventState !== 'in_progress' && eventState !== 'the_wall') return;
+    const unsub = awardsService.subscribeLeaderboard(user.isDemoUser, setLeaderboard);
+    return () => unsub();
+  }, [user.isDemoUser]);
 
-    const handleVisibilityChange = () => {
+  useEffect(() => {
+    if (!squadRoom?.code) return;
+    const unsub = awardsService.subscribeSquadRoom(
+      squadRoom.code,
+      user.isDemoUser,
+      (updated) => {
+        if (updated) setSquadRoom(updated);
+      }
+    );
+    return () => unsub();
+  }, [squadRoom?.code, user.isDemoUser]);
+
+  useEffect(() => {
+    if (phase !== 'challenge') return;
+    const handleVisibility = () => {
       if (document.hidden) {
-        setCheatViolationsCount((prev) => prev + 1);
-        setCheatWarning('ANTI-CHEAT: Rilevato cambio scheda / passaggio in background.');
+        setViolations((v) => v + 1);
+        toast({
+          title: 'Avviso Anti-Cheat',
+          description: 'Cambio scheda rilevato durante la prova STEM: applicata penalità al bonus.',
+          variant: 'warning',
+        });
       }
     };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [phase, toast]);
 
-    const handleBlur = () => {
-      setCheatViolationsCount((prev) => prev + 1);
-      setCheatWarning('ANTI-CHEAT: Perdita di focus rilevata sulla finestra attiva.');
-    };
-
-    const handleCopy = (e: ClipboardEvent) => {
-      e.preventDefault();
-      setCheatViolationsCount((prev) => prev + 1);
-      setCheatWarning('ANTI-CHEAT: Selezione e copia del testo disattivate durante la prova.');
-    };
-
-    const handleContextMenu = (e: MouseEvent) => {
-      e.preventDefault();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleBlur);
-    window.addEventListener('copy', handleCopy);
-    window.addEventListener('contextmenu', handleContextMenu);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleBlur);
-      window.removeEventListener('copy', handleCopy);
-      window.removeEventListener('contextmenu', handleContextMenu);
-    };
-  }, [eventState]);
-
-  // Stabilization Countdown Timer
   useEffect(() => {
-    if (eventState !== 'countdown') return;
-
-    if (stabilizationCountdown <= 0) {
-      setEventState('in_progress');
-      void loadStemQuestion();
+    if (phase !== 'challenge') return;
+    if (timeLeft <= 0) {
+      setPhase('wall');
       return;
     }
-
     const timer = setInterval(() => {
-      setStabilizationCountdown((prev) => prev - 1);
+      setTimeLeft((t) => (t > 0 ? t - 1 : 0));
     }, 1000);
-
     return () => clearInterval(timer);
-  }, [eventState, stabilizationCountdown, loadStemQuestion]);
+  }, [phase, timeLeft]);
 
-  // Match Timer
-  useEffect(() => {
-    if (eventState !== 'in_progress' || matchTimer <= 0) return;
+  const startMatch = useCallback(async () => {
+    setLoadingPack(true);
+    try {
+      const pack = await awardsService.fetchStemPack();
+      if (pack.length === 0) {
+        toast({
+          title: 'Impossibile avviare la sfida',
+          description: 'Nessuna domanda STEM restituita dal server.',
+          variant: 'error',
+        });
+        return;
+      }
+      if (squadRoom) {
+        await awardsService.markSquadStatus(squadRoom.code, 'in_progress', user.isDemoUser);
+      }
+      setQuestions(pack);
+      setCurrentIdx(0);
+      setCorrectCount(0);
+      setSelectedOption(null);
+      setViolations(0);
+      setWallResult(null);
+      setTimeLeft(MATCH_DURATION_SECONDS);
+      setPhase('challenge');
+    } finally {
+      setLoadingPack(false);
+    }
+  }, [squadRoom, user.isDemoUser, toast]);
 
-    const timer = setInterval(() => {
-      setMatchTimer((prev) => {
-        if (prev === 1800) {
-          setEventState('the_wall');
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  const handleAnswer = (optionIdx: number) => {
+    if (selectedOption !== null) return;
+    const currentQ = questions[currentIdx];
+    if (!currentQ) return;
 
-    return () => clearInterval(timer);
-  }, [eventState, matchTimer]);
+    setSelectedOption(optionIdx);
+    const isRight = optionIdx === currentQ.correctOption;
+    if (isRight) {
+      setCorrectCount((c) => c + 1);
+    }
 
-  const handlePressReady = () => {
-    setReadyUsersCount(4);
-    setStabilizationCountdown(180);
-    setMatchTimer(3600);
-    setCheatViolationsCount(0);
-    setCheatWarning(null);
-    setSelectedOption(null);
-    setAnswerSubmitted(null);
-    setWallSpheres([]);
-    setBonusTokensEarned(0);
-    setEventState('countdown');
-
-    calendarService
-      .createEvent({
-        summary: 'Quantaly Awards Arena',
-        start: { dateTime: new Date().toISOString() },
-        end: { dateTime: new Date(Date.now() + 3600000).toISOString() },
-      })
-      .catch(() => null);
+    setTimeout(() => {
+      if (currentIdx + 1 < questions.length) {
+        setCurrentIdx((i) => i + 1);
+        setSelectedOption(null);
+      } else {
+        setPhase('wall');
+      }
+    }, 700);
   };
 
-  const handleSkipCountdown = () => {
-    setStabilizationCountdown(0);
-    setEventState('in_progress');
-    void loadStemQuestion();
-  };
-
-  const handleSubmitStemAnswer = () => {
-    if (!stemQuestion || selectedOption === null) return;
-    if (selectedOption === stemQuestion.correctOption) {
-      setAnswerSubmitted('correct');
-      onRewardTokens(STEM_CORRECT_BONUS, 'Risposta corretta Quesito STEM Quantaly Awards');
-    } else {
-      setAnswerSubmitted('wrong');
-      toast({
-        title: 'Risposta errata',
-        description: `La risposta corretta era: "${stemQuestion.options[stemQuestion.correctOption]}". Puoi comunque procedere a The Wall!`,
-        variant: 'warning',
+  const handleDropTheWall = async () => {
+    setDroppingWall(true);
+    try {
+      const res = await awardsService.dropTheWall({
+        user,
+        correctCount,
+        totalQuestions: questions.length || 5,
+        violations,
+        squadCode: squadRoom?.code,
       });
+      setWallResult(res);
+      if (squadRoom) {
+        await awardsService.markSquadStatus(squadRoom.code, 'completed', user.isDemoUser);
+      }
+      if (res.totalBonusTokens > 0) {
+        await onRewardTokens(
+          res.totalBonusTokens,
+          `Quantaly Awards (${correctCount}/${questions.length} STEM + The Wall)`
+        );
+      }
+      setLeaderboard((prev) => {
+        const existing = prev.find((e) => e.uid === user.uid);
+        const updatedEntry: AwardsLeaderboardEntry = {
+          uid: user.uid,
+          displayName: user.displayName,
+          schoolName: user.schoolName,
+          bestScore: Math.max(existing?.bestScore ?? 0, res.totalBonusTokens),
+          totalAwardsQnt: (existing?.totalAwardsQnt ?? 0) + res.totalBonusTokens,
+          accuracy: res.accuracy,
+          matchesPlayed: (existing?.matchesPlayed ?? 0) + 1,
+          violations: (existing?.violations ?? 0) + violations,
+          updatedAt: new Date().toISOString(),
+        };
+        const others = prev.filter((e) => e.uid !== user.uid);
+        return [...others, updatedEntry].sort((a, b) => b.totalAwardsQnt - a.totalAwardsQnt);
+      });
+      setPhase('results');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Errore durante il calcolo di The Wall.';
+      toast({ title: 'Errore The Wall', description: msg, variant: 'error' });
+    } finally {
+      setDroppingWall(false);
     }
   };
 
-  const handleDropTheWallSpheres = async () => {
-    setIsWallDropping(true);
+  const handleCreateSquad = async () => {
+    setLoadingSquad(true);
     try {
-      const result = await awardsService.dropTheWall(user.uid, user.isDemoUser);
-      setWallSpheres(result.spheres);
-      setBonusTokensEarned(result.totalBonusTokens);
-      if (result.totalBonusTokens > 0) {
-        onRewardTokens(result.totalBonusTokens, 'The Wall Server Drop Bonus');
-      }
-    } catch (error) {
+      const room = await awardsService.createSquadRoom(user);
+      setSquadRoom(room);
       toast({
-        title: 'Errore The Wall',
-        description:
-          error instanceof Error ? error.message : 'Impossibile calcolare il bonus The Wall.',
-        variant: 'error',
+        title: `Squadra creata: ${room.code}`,
+        description: 'Condividi il codice con i tuoi compagni prima di avviare la sfida.',
+        variant: 'success',
       });
     } finally {
-      setIsWallDropping(false);
+      setLoadingSquad(false);
     }
   };
 
-  const handleCompleteArena = () => {
-    onRewardTokens(ARENA_COMPLETION_BONUS, 'Completamento Neural Squads Arena');
-    setEventState('completed');
+  const handleJoinSquad = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    setLoadingSquad(true);
+    try {
+      const room = await awardsService.joinSquadRoom(user, joinCode);
+      setSquadRoom(room);
+      setJoinCode('');
+      toast({
+        title: `Unito alla squadra ${room.code}`,
+        description: `Host: ${room.hostName}`,
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Squadra non trovata.';
+      toast({ title: 'Codice non valido', description: msg, variant: 'error' });
+    } finally {
+      setLoadingSquad(false);
+    }
   };
 
-  const handleResetToLobby = () => {
-    setReadyUsersCount(3);
-    setEventState('lobby');
+  const copySquadCode = async () => {
+    if (!squadRoom) return;
+    try {
+      await navigator.clipboard.writeText(squadRoom.code);
+      setCopiedSquad(true);
+      setTimeout(() => setCopiedSquad(false), 1800);
+    } catch {
+      // ignore
+    }
   };
+
+  const activeQuestion = questions[currentIdx];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6 select-none">
-      {/* Banner */}
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-purple-950 via-slate-900 to-cyan-950 border border-purple-500/40 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-400 font-extrabold text-xs">
-            <Trophy className="w-5 h-5 text-amber-400" />
-            <span>QUANTALY AWARDS • ESPORT COGNITIVO</span>
-          </div>
-          <span className="text-xs font-mono px-3 py-1 rounded-xl bg-amber-950 text-amber-300 border border-amber-800">
-            Bonus Arena + The Wall Server Drop
-          </span>
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#1E2026]">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-white">Quantaly Awards</h2>
+          <p className="text-sm text-[#9A9DA6] mt-1">
+            Affronta 5 quesiti STEM cronometrati, attiva The Wall server-side e scala la classifica
+            ufficiale per guadagnare $QNT reali.
+          </p>
         </div>
-        <h2 className="text-2xl font-black text-white">Neural Squads Arena</h2>
-        <p className="text-xs text-slate-300 max-w-2xl">
-          Sfida STEM con modalità Sandbox Anti-Cheat lato browser e calcolo dei moltiplicatori
-          &ldquo;The Wall&rdquo; lato server.
-        </p>
+
+        <div className="flex items-center gap-2 text-xs text-[#9A9DA6]">
+          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <span>Anti-cheat attivo · Accredito diretto su registro $QNT</span>
+        </div>
       </div>
 
-      {/* Anti-Cheat Banner */}
-      {cheatWarning && (
-        <div className="p-4 rounded-2xl bg-red-950/80 border border-red-500 text-red-200 text-xs font-bold flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-red-400 flex-shrink-0" /> {cheatWarning} (Avvisi:{' '}
-            {cheatViolationsCount})
-          </span>
-          <button
-            type="button"
-            onClick={() => setCheatWarning(null)}
-            className="text-slate-400 hover:text-white"
-            aria-label="Chiudi avviso anti-cheat"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-6">
+          {phase === 'lobby' && (
+            <div className="space-y-6">
+              <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-5 ambient-copper">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-white">
+                      {squadRoom
+                        ? `Squadra pronta · Codice ${squadRoom.code}`
+                        : 'Sfida Classificata STEM + The Wall'}
+                    </h3>
+                    <p className="text-sm text-[#9A9DA6] mt-1">
+                      5 domande di Fisica, Informatica, Matematica ed Elettronica in 90 secondi. Ogni
+                      risposta corretta sblocca una sfera sul muro moltiplicatore di The Wall.
+                    </p>
+                  </div>
+                  <Trophy className="w-6 h-6 text-[#FF6B2B] flex-shrink-0" />
+                </div>
 
-      {/* STATE 1: LOBBY */}
-      {eventState === 'lobby' && (
-        <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 text-center space-y-6 max-w-2xl mx-auto">
-          <div className="w-16 h-16 rounded-2xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center mx-auto text-purple-400">
-            <Users className="w-8 h-8" />
-          </div>
+                {squadRoom && (
+                  <div className="p-4 rounded-xl bg-[#050506] border border-[#1E2026] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-[#9A9DA6]">
+                        Membri in lobby ({squadRoom.members.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void copySquadCode()}
+                        className="text-xs font-medium text-[#FF6B2B] hover:text-[#FF7E45] flex items-center gap-1"
+                      >
+                        {copiedSquad ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedSquad ? 'Copiato' : `Copia ${squadRoom.code}`}</span>
+                      </button>
+                    </div>
+                    <div className="divide-y divide-[#1E2026] text-xs">
+                      {squadRoom.members.map((m) => (
+                        <div key={m.uid} className="py-1.5 flex items-center justify-between">
+                          <span className="text-white font-medium">{m.name}</span>
+                          <span className="text-emerald-400">Pronto</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-          <div className="space-y-1">
-            <h3 className="text-xl font-bold text-white">Stanza di Attesa Squadra</h3>
-            <p className="text-xs text-slate-400">
-              Premi &ldquo;Sono Pronto&rdquo; per avviare la sincronizzazione e la sessione STEM.
-            </p>
-          </div>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void startMatch()}
+                    disabled={loadingPack}
+                    className="px-5 py-3 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    <Play className="w-4 h-4" />
+                    <span>
+                      {loadingPack
+                        ? 'Preparazione quesiti...'
+                        : squadRoom
+                          ? 'Avvia sfida di squadra'
+                          : 'Avvia sfida individuale subito'}
+                    </span>
+                  </button>
 
-          <div className="flex items-center justify-center gap-2 text-xs font-mono text-cyan-400 bg-slate-950 p-3 rounded-2xl border border-slate-800">
-            <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
-            <span>Membri pronti (lobby simulata): {readyUsersCount} / 4</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handlePressReady}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-purple-600 to-emerald-500 text-black font-extrabold text-xs shadow-xl shadow-cyan-500/20 hover:scale-[1.02] transition-all"
-          >
-            Sono Pronto! (Avvia Sessione Arena)
-          </button>
-        </div>
-      )}
-
-      {/* STATE 2: COUNTDOWN */}
-      {eventState === 'countdown' && (
-        <div className="p-8 rounded-3xl bg-slate-900 border border-cyan-500/40 text-center space-y-6 max-w-2xl mx-auto">
-          <Clock className="w-16 h-16 text-cyan-400 mx-auto animate-pulse" />
-          <h3 className="text-xl font-bold text-white">Stabilizzazione Reti e Squadre</h3>
-          <p className="text-2xl font-mono font-black text-cyan-300">{stabilizationCountdown}s</p>
-          <p className="text-xs text-slate-400">
-            Preparati! Al termine del countdown si attiverà la modalità Sandbox Anti-Cheat.
-          </p>
-          <button
-            type="button"
-            onClick={handleSkipCountdown}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs transition-all"
-          >
-            <FastForward className="w-4 h-4" /> Avvia Subito (Modalità Rapida)
-          </button>
-        </div>
-      )}
-
-      {/* STATE 3: IN PROGRESS */}
-      {eventState === 'in_progress' && (
-        <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-white">
-              <Lock className="w-4 h-4 text-emerald-400" />
-              <span>Modalità Sandbox Anti-Cheat Attiva</span>
-            </div>
-            <span className="font-mono text-xs text-cyan-400">
-              Tempo Rimanente: {Math.floor(matchTimer / 60)}m {matchTimer % 60}s
-            </span>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
-            <h3 className="font-bold text-sm text-white">Quesito STEM eSport Quantaly</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              {stemQuestion?.question || 'Caricamento quesito dal server...'}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {(stemQuestion?.options || []).map((opt, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  disabled={answerSubmitted !== null}
-                  onClick={() => setSelectedOption(i)}
-                  className={`p-3.5 rounded-xl text-xs font-bold transition-all border text-left ${
-                    selectedOption === i
-                      ? 'bg-cyan-950 border-cyan-500 text-cyan-200'
-                      : 'bg-slate-900 border-slate-800 text-white hover:border-cyan-500'
-                  } disabled:opacity-75`}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-
-            {answerSubmitted && (
-              <div
-                className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                  answerSubmitted === 'correct'
-                    ? 'bg-emerald-950/60 border border-emerald-500/50 text-emerald-300'
-                    : 'bg-amber-950/60 border border-amber-500/50 text-amber-200'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                {answerSubmitted === 'correct'
-                  ? `Risposta esatta! +${STEM_CORRECT_BONUS} $QNT accreditati.`
-                  : 'Risposta registrata. Prosegui verso The Wall per i moltiplicatori bonus!'}
+                  {squadRoom && (
+                    <button
+                      type="button"
+                      onClick={() => setSquadRoom(null)}
+                      className="px-4 py-3 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
+                    >
+                      Esci dalla squadra
+                    </button>
+                  )}
+                </div>
               </div>
-            )}
 
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-              {answerSubmitted === null ? (
-                <button
-                  type="button"
-                  disabled={selectedOption === null}
-                  onClick={handleSubmitStemAnswer}
-                  className="px-5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs disabled:opacity-40 transition-all"
-                >
-                  Conferma Risposta STEM
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setEventState('the_wall')}
-                  className="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs transition-all"
-                >
-                  Vai a &ldquo;The Wall&rdquo; →
-                </button>
+              {!squadRoom && (
+                <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-[#FF6B2B]" />
+                      <h4 className="font-display text-sm font-bold text-white">
+                        Crea una squadra scolastica
+                      </h4>
+                    </div>
+                    <p className="text-xs text-[#9A9DA6] leading-relaxed">
+                      Genera un codice squadra sincronizzato su Firestore per invitare compagni di
+                      classe nella stessa sessione Awards.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateSquad()}
+                      disabled={loadingSquad}
+                      className="px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                    >
+                      Crea codice squadra
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={handleJoinSquad}
+                    className="space-y-3 md:border-l md:border-[#1E2026] md:pl-6"
+                  >
+                    <h4 className="font-display text-sm font-bold text-white">
+                      Unisciti con codice squadra
+                    </h4>
+                    <p className="text-xs text-[#9A9DA6]">
+                      Inserisci il codice ricevuto dal caposquadra (es. QNT-4F8A).
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={joinCode}
+                        onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                        placeholder="QNT-XXXX"
+                        className="flex-1 bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={loadingSquad || !joinCode.trim()}
+                        className="px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors disabled:opacity-50"
+                      >
+                        Entra
+                      </button>
+                    </div>
+                  </form>
+                </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* STATE 4: THE WALL */}
-      {eventState === 'the_wall' && (
-        <div className="p-8 rounded-3xl bg-slate-900 border border-amber-500/60 text-center space-y-6 max-w-2xl mx-auto">
-          <Sparkles className="w-16 h-16 text-amber-400 mx-auto animate-bounce" />
-          <h3 className="text-2xl font-black text-white">L&apos;Evento &ldquo;The Wall&rdquo;!</h3>
-          <p className="text-xs text-slate-300">
-            Lancia le 3 sfere virtuali sulla griglia stocastica per calcolare i moltiplicatori bonus
-            lato server!
-          </p>
+          {phase === 'challenge' && activeQuestion && (
+            <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-6">
+              <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#1E2026]">
+                <div className="text-xs text-[#9A9DA6] tabular-nums">
+                  Domanda{' '}
+                  <strong className="text-white">
+                    {currentIdx + 1} / {questions.length}
+                  </strong>
+                  {activeQuestion.category ? ` · ${activeQuestion.category}` : ''}
+                </div>
 
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 relative min-h-[180px] flex flex-col items-center justify-center gap-4">
-            {isWallDropping ? (
-              <p className="text-xs font-mono text-amber-400 animate-pulse">
-                Calcolo caduta sfere sul server in corso...
-              </p>
-            ) : wallSpheres.length > 0 ? (
-              <div className="space-y-4 w-full">
-                <p className="text-sm font-bold text-emerald-400">
-                  Moltiplicatori Calcolati dal Server!
+                <div className="flex items-center gap-4 text-xs tabular-nums">
+                  {violations > 0 && (
+                    <span className="text-amber-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" /> {violations} avvisi
+                    </span>
+                  )}
+                  <span
+                    className={`font-semibold flex items-center gap-1.5 ${
+                      timeLeft <= 20 ? 'text-rose-400' : 'text-[#FF6B2B]'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" /> {timeLeft}s
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-1.5 w-full bg-[#141518] rounded overflow-hidden">
+                <div
+                  className="h-full bg-[#FF6B2B] transition-all duration-300"
+                  style={{ width: `${((currentIdx + 1) / questions.length) * 100}%` }}
+                />
+              </div>
+
+              <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
+                {activeQuestion.question}
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {activeQuestion.options.map((opt, idx) => {
+                  const isSelected = selectedOption === idx;
+                  const isCorrect = idx === activeQuestion.correctOption;
+                  let btnStyle = 'bg-[#141518] hover:bg-[#1C1E24] border-[#262930] text-white';
+                  if (selectedOption !== null) {
+                    if (isCorrect) {
+                      btnStyle = 'bg-emerald-950/60 border-emerald-500 text-emerald-200';
+                    } else if (isSelected) {
+                      btnStyle = 'bg-rose-950/60 border-rose-500 text-rose-200';
+                    } else {
+                      btnStyle = 'bg-[#050506] border-[#1E2026] text-[#6B6E77]';
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={selectedOption !== null}
+                      onClick={() => handleAnswer(idx)}
+                      className={`p-4 rounded-xl border text-left text-sm font-medium transition-colors ${btnStyle}`}
+                    >
+                      <span className="text-xs text-[#6B6E77] mr-2 tabular-nums">
+                        {String.fromCharCode(65 + idx)}.
+                      </span>
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {phase === 'wall' && (
+            <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-6">
+              <div className="space-y-1.5">
+                <h3 className="font-display text-xl font-bold text-white">Fase Finale: The Wall</h3>
+                <p className="text-sm text-[#9A9DA6]">
+                  Hai risposto correttamente a{' '}
+                  <strong className="text-white tabular-nums">
+                    {correctCount} su {questions.length}
+                  </strong>{' '}
+                  quesiti STEM. Sblocchi{' '}
+                  <strong className="text-[#FF6B2B] tabular-nums">
+                    {Math.max(1, correctCount)} sfere
+                  </strong>{' '}
+                  sul muro moltiplicatore server-side.
                 </p>
-                <div className="grid grid-cols-3 gap-3">
-                  {wallSpheres.map((sphere) => (
+              </div>
+
+              <div className="grid grid-cols-5 gap-2.5 pt-2">
+                {[150, 300, 500, 300, 150].map((val, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-[#050506] border border-[#222429] rounded-xl p-3 text-center space-y-1"
+                  >
+                    <p className="text-[11px] text-[#6B6E77] tabular-nums">Slot {idx + 1}</p>
+                    <p className="font-display text-sm sm:text-base font-bold text-[#FF6B2B] tabular-nums">
+                      +{val}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleDropTheWall()}
+                disabled={droppingWall}
+                className="w-full py-3.5 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              >
+                <Coins className="w-4 h-4" />
+                <span>
+                  {droppingWall ? 'Calcolo server in corso...' : 'Lancia le sfere su The Wall'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {phase === 'results' && wallResult && (
+            <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1E2026]">
+                <div>
+                  <h3 className="font-display text-xl font-bold text-white">Sfida completata</h3>
+                  <p className="text-sm text-[#9A9DA6] mt-0.5">{wallResult.message}</p>
+                </div>
+                <div className="text-left sm:text-right">
+                  <p className="text-xs text-[#9A9DA6]">Premio accreditato</p>
+                  <p className="font-display text-3xl font-bold text-[#FF6B2B] tabular-nums">
+                    +{wallResult.totalBonusTokens.toLocaleString('it-IT')} $QNT
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-[#050506] border border-[#1E2026] rounded-xl p-3.5">
+                  <p className="text-xs text-[#6B6E77]">Accuratezza STEM</p>
+                  <p className="font-display text-lg font-bold text-white tabular-nums mt-0.5">
+                    {wallResult.accuracy}%
+                  </p>
+                </div>
+                <div className="bg-[#050506] border border-[#1E2026] rounded-xl p-3.5">
+                  <p className="text-xs text-[#6B6E77]">Sfere lanciate</p>
+                  <p className="font-display text-lg font-bold text-[#FF6B2B] tabular-nums mt-0.5">
+                    {wallResult.spheres.length}
+                  </p>
+                </div>
+                <div className="bg-[#050506] border border-[#1E2026] rounded-xl p-3.5">
+                  <p className="text-xs text-[#6B6E77]">Segnalazioni anti-cheat</p>
+                  <p className="font-display text-lg font-bold text-white tabular-nums mt-0.5">
+                    {violations}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-[#9A9DA6]">Dettaglio sfere The Wall</p>
+                <div className="divide-y divide-[#1E2026] border border-[#1E2026] rounded-xl">
+                  {wallResult.spheres.map((sphere) => (
                     <div
                       key={sphere.id}
-                      className="p-3 rounded-xl bg-slate-900 border border-amber-500/40"
+                      className="px-4 py-2.5 flex items-center justify-between text-xs"
                     >
-                      <p className="text-[10px] font-mono text-slate-400">
-                        Sfera #{sphere.id} (Slot {sphere.slot})
-                      </p>
-                      <p className="text-sm font-black text-amber-300 mt-1">
+                      <span className="text-[#CBD5E1] tabular-nums">
+                        Sfera #{sphere.id} · Slot {sphere.slot}
+                      </span>
+                      <span className="font-semibold text-[#FF6B2B] tabular-nums">
                         +{sphere.multiplier} $QNT
-                      </p>
+                      </span>
                     </div>
                   ))}
                 </div>
-                <p className="text-2xl font-black text-amber-400">
-                  Totale Bonus: +{bonusTokensEarned} $QNT
-                </p>
               </div>
-            ) : (
-              <p className="text-xs text-slate-400">
-                Premi il pulsante qui sotto per lanciare le sfere su The Wall!
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void startMatch()}
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" /> Gioca un’altra partita
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhase('lobby')}
+                  className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-[#CBD5E1] transition-colors"
+                >
+                  Torna alla lobby
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right 4 columns: Live Global Leaderboard */}
+        <aside className="lg:col-span-4 bg-[#0D0E10] border border-[#222429] rounded-2xl">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between">
+            <h3 className="font-display text-base font-bold text-white">Classifica Awards</h3>
+            <span className="text-xs text-[#6B6E77] tabular-nums">
+              {leaderboard.length} partecipanti
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#1E2026]">
+            {leaderboard.length === 0 ? (
+              <p className="p-6 text-xs text-[#9A9DA6] text-center">
+                Nessuna partita conclusa ancora. Completa la tua prima sfida per entrare in
+                classifica.
               </p>
+            ) : (
+              leaderboard.map((entry, idx) => {
+                const isMe = entry.uid === user.uid;
+                return (
+                  <div
+                    key={entry.uid}
+                    className={`px-5 py-3.5 flex items-center justify-between gap-3 ${
+                      isMe ? 'bg-[#141518]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-6 text-xs font-bold tabular-nums ${
+                          idx === 0 ? 'text-[#FF6B2B]' : 'text-[#6B6E77]'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">
+                          {entry.displayName} {isMe ? '(Tu)' : ''}
+                        </p>
+                        <p className="text-[11px] text-[#6B6E77] truncate tabular-nums">
+                          {entry.schoolName} · {entry.accuracy}% · {entry.matchesPlayed} partite
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="text-xs font-semibold text-[#FF6B2B] tabular-nums flex-shrink-0">
+                      {entry.totalAwardsQnt.toLocaleString('it-IT')} $QNT
+                    </span>
+                  </div>
+                );
+              })
             )}
           </div>
-
-          <div className="flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={handleDropTheWallSpheres}
-              disabled={isWallDropping || wallSpheres.length > 0}
-              className="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs shadow-lg shadow-amber-500/20 disabled:opacity-50"
-            >
-              Lancia Sfere su The Wall
-            </button>
-
-            {wallSpheres.length > 0 && (
-              <button
-                type="button"
-                onClick={handleCompleteArena}
-                className="px-5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs"
-              >
-                Concludi Sfida e Riscatta Premio
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* STATE 5: COMPLETED */}
-      {eventState === 'completed' && (
-        <div className="p-8 rounded-3xl bg-slate-900 border border-emerald-500/50 text-center space-y-4 max-w-2xl mx-auto">
-          <Award className="w-16 h-16 text-amber-400 mx-auto animate-bounce" />
-          <h3 className="text-2xl font-black text-white">Sfida Quantaly Awards Completata!</h3>
-          <p className="text-xs text-slate-300">
-            Sessione conclusa con {cheatViolationsCount} segnalazioni anti-cheat. Tutti i token sono
-            stati accreditati sul tuo profilo.
-          </p>
-          <p className="text-xl font-bold text-amber-400">
-            Totale Ottenuto: +
-            {ARENA_COMPLETION_BONUS +
-              bonusTokensEarned +
-              (answerSubmitted === 'correct' ? STEM_CORRECT_BONUS : 0)}{' '}
-            $QNT
-          </p>
-          <button
-            type="button"
-            onClick={handleResetToLobby}
-            className="px-6 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs"
-          >
-            Torna alla Lobby
-          </button>
-        </div>
-      )}
+        </aside>
+      </div>
     </div>
   );
 }

@@ -18,22 +18,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const toast = useCallback(
-    (options: Omit<ToastMessage, 'id'>) => {
-      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, ...options }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
-    },
-    []
-  );
+  const toast = useCallback((options: Omit<ToastMessage, 'id'>) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, ...options }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
 
   const variantStyles: Record<ToastMessage['variant'], string> = {
-    success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-100',
-    error: 'bg-red-950/95 border-red-500/60 text-red-100',
-    warning: 'bg-amber-950/95 border-amber-500/60 text-amber-100',
-    info: 'bg-slate-900/95 border-cyan-500/50 text-cyan-100',
+    success: 'bg-[#0D0E10] border-emerald-500/40 text-white',
+    error: 'bg-[#0D0E10] border-rose-500/40 text-white',
+    warning: 'bg-[#0D0E10] border-amber-500/40 text-white',
+    info: 'bg-[#0D0E10] border-[#FF6B2B]/45 text-white',
   };
 
   const renderIcon = (variant: ToastMessage['variant']) => {
@@ -41,11 +38,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       case 'success':
         return <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />;
       case 'error':
-        return <XCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />;
+        return <XCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />;
       case 'warning':
         return <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />;
       default:
-        return <Info className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />;
+        return <Info className="w-4 h-4 text-[#FF6B2B] flex-shrink-0 mt-0.5" />;
     }
   };
 
@@ -59,19 +56,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((item) => (
           <div
             key={item.id}
-            className={`pointer-events-auto p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl flex items-start gap-2.5 text-xs animate-in fade-in slide-in-from-bottom-2 ${variantStyles[item.variant]}`}
+            className={`pointer-events-auto p-3.5 rounded-2xl border shadow-2xl flex items-start gap-3 text-xs ${variantStyles[item.variant]}`}
           >
             {renderIcon(item.variant)}
             <div className="flex-1 min-w-0">
-              <p className="font-bold leading-snug">{item.title}</p>
+              <p className="font-semibold leading-snug text-white">{item.title}</p>
               {item.description && (
-                <p className="text-[11px] opacity-85 mt-0.5 leading-snug">{item.description}</p>
+                <p className="text-xs text-[#9A9DA6] mt-0.5 leading-snug">{item.description}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => dismissToast(item.id)}
-              className="opacity-70 hover:opacity-100 p-0.5"
+              className="text-[#9A9DA6] hover:text-white p-0.5 transition-colors"
               aria-label="Chiudi notifica"
             >
               <X className="w-3.5 h-3.5" />

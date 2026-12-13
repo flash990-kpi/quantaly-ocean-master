@@ -1,5 +1,5 @@
 import { addDoc, collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType } from '@/lib/firebase';
+import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
 import type { QuizItem, QuizQuestion } from '@/types';
 
 export interface CreateQuizInput {
@@ -18,7 +18,7 @@ export const quizService = {
         where('status', '==', 'published'),
         limit(maxResults)
       );
-      const snap = await getDocs(q);
+      const snap = await withFirestoreTimeout(getDocs(q), 3000);
       const list: QuizItem[] = [];
       snap.forEach((docSnap) => {
         list.push({ id: docSnap.id, ...(docSnap.data() as Omit<QuizItem, 'id'>) });
@@ -46,7 +46,10 @@ export const quizService = {
 
     if (!input.isDemoUser) {
       try {
-        const docRef = await addDoc(collection(db, 'global_quizzes'), quizPayload);
+        const docRef = await withFirestoreTimeout(
+          addDoc(collection(db, 'global_quizzes'), quizPayload),
+          2500
+        );
         return { id: docRef.id, ...quizPayload };
       } catch (error) {
         logFirestoreError(error, OperationType.CREATE, 'global_quizzes');

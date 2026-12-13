@@ -1,4 +1,4 @@
-import type {Config} from 'tailwindcss';
+import type { Config } from 'tailwindcss';
 
 export default {
   darkMode: ['class'],
@@ -10,11 +10,42 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['Inter', 'sans-serif'],
-        headline: ['Inter', 'sans-serif'],
-        code: ['monospace'],
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-sans)', 'sans-serif'],
+        body: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        headline: ['var(--font-display)', 'var(--font-sans)', 'sans-serif'],
+        lexend: ['var(--font-lexend)', 'system-ui', 'sans-serif'],
+        atkinson: ['var(--font-atkinson)', 'system-ui', 'sans-serif'],
       },
       colors: {
+        canvas: '#000000',
+        surface: {
+          DEFAULT: '#0D0E10',
+          raised: '#141518',
+          subtle: '#050506',
+        },
+        line: {
+          DEFAULT: '#222429',
+          subtle: '#1E2026',
+        },
+        copper: {
+          DEFAULT: '#FF6B2B',
+          hover: '#FF7E45',
+          muted: '#1A120E',
+        },
+        cerulean: {
+          DEFAULT: '#FF6B2B',
+          hover: '#FF7E45',
+          muted: '#1A120E',
+        },
+        ice: {
+          DEFAULT: '#38BDF8',
+          muted: '#0B1D2A',
+        },
+        ledger: {
+          DEFAULT: '#FF6B2B',
+          muted: '#1A120E',
+        },
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {
@@ -48,12 +79,6 @@ export default {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
-        neon: {
-          blue: '#0052CC',
-          green: '#00FF9D',
-          pink: '#FF2D78',
-          black: '#0A0A0A',
-        }
       },
       borderRadius: {
         lg: 'var(--radius)',

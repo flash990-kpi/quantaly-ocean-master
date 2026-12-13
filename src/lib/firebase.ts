@@ -10,7 +10,13 @@ import {
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  doc,
+  getDocFromServer,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfigJson from '../../firebase-applet-config.json';
 
 interface AppletFirebaseConfig extends FirebaseOptions {
@@ -25,28 +31,58 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-const WORKSPACE_SCOPES = [
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/classroom.courses',
+  'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
+  'https://www.googleapis.com/auth/calendar',
+  'https://www.googleapis.com/auth/tasks',
+  'https://www.googleapis.com/auth/meetings.space.created',
+  'https://www.googleapis.com/auth/meetings.space.readonly',
   'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/documents',
+  'https://www.googleapis.com/auth/forms.body',
+  'https://www.googleapis.com/auth/contacts',
+  'https://www.googleapis.com/auth/presentations',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/calendar',
-  'https://www.googleapis.com/auth/documents',
-  'https://www.googleapis.com/auth/presentations',
-  'https://www.googleapis.com/auth/tasks',
   'https://www.googleapis.com/auth/chat.spaces.readonly',
-  'https://www.googleapis.com/auth/forms.body',
-  'https://www.googleapis.com/auth/meetings.space.created',
-  'https://www.googleapis.com/auth/contacts',
-  'https://www.googleapis.com/auth/classroom.courses',
 ];
 
 WORKSPACE_SCOPES.forEach((scope) => {
   googleProvider.addScope(scope);
 });
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const db = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+function createFirestoreInstance(): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId;
+  try {
+    return databaseId
+      ? initializeFirestore(app, { experimentalForceLongPolling: true }, databaseId)
+      : initializeFirestore(app, { experimentalForceLongPolling: true });
+  } catch {
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
+
+export function withFirestoreTimeout<T>(promise: Promise<T>, ms = 3000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('FIRESTORE_TIMEOUT'));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -124,21 +160,40 @@ export async function testFirestoreConnection(): Promise<boolean> {
   }
 }
 
+// In-memory OAuth access token cache (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
+const tokenListeners = new Set<(token: string | null) => void>();
 
 export const setCachedAccessToken = (token: string | null) => {
   cachedAccessToken = token;
+  tokenListeners.forEach((listener) => listener(token));
 };
 
 export const getCachedAccessToken = (): string | null => {
   return cachedAccessToken;
 };
 
+export const subscribeAccessToken = (listener: (token: string | null) => void): (() => void) => {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+};
+
+// Clear in-memory token automatically on sign-out
+if (typeof window !== 'undefined') {
+  onAuthStateChanged(auth, (firebaseUser) => {
+    if (!firebaseUser) {
+      setCachedAccessToken(null);
+    }
+  });
+}
+
 export const signInWithGoogleWorkspace = async () => {
   const result = await signInWithPopup(auth, googleProvider);
   const credential = GoogleAuthProvider.credentialFromResult(result);
   if (credential?.accessToken) {
-    cachedAccessToken = credential.accessToken;
+    setCachedAccessToken(credential.accessToken);
   }
   return { user: result.user, accessToken: cachedAccessToken };
 };

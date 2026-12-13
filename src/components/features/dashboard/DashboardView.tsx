@@ -5,456 +5,847 @@ import {
   BookOpen,
   Calendar,
   CheckSquare,
-  Sparkles,
-  Brain,
-  Clock,
-  Play,
-  Pause,
-  RefreshCw,
-  AlertTriangle,
-  ChevronRight,
+  Square,
   Plus,
+  RefreshCw,
+  Trash2,
+  ExternalLink,
+  Volume2,
+  ListChecks,
+  Video,
+  Lock,
+  X,
 } from 'lucide-react';
+import {
+  classroomService,
+  calendarService,
+  tasksService,
+  WorkspaceAuthError,
+} from '@/lib/workspaceService';
+import { aiService } from '@/services/aiService';
+import { useToast } from '@/context/ToastContext';
+import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type {
+  AppTabId,
   UserProfile,
   WorkspaceCalendarEvent,
   WorkspaceCourse,
+  WorkspaceCourseWork,
   WorkspaceTask,
 } from '@/types';
-import { classroomService, calendarService, tasksService } from '@/lib/workspaceService';
-import { aiService } from '@/services/aiService';
 
 interface DashboardViewProps {
   user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => void;
+  workspaceConnected: boolean;
+  isConnectingWorkspace: boolean;
+  onConnectWorkspace: () => Promise<boolean>;
+  onNavigate: (tab: AppTabId) => void;
 }
 
-export default function DashboardView({ user }: DashboardViewProps) {
+interface PendingConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  variant: 'primary' | 'danger';
+  action: () => Promise<void>;
+}
+
+export default function DashboardView({
+  user,
+  workspaceConnected,
+  isConnectingWorkspace,
+  onConnectWorkspace,
+  onNavigate,
+}: DashboardViewProps) {
+  const { toast } = useToast();
   const [courses, setCourses] = useState<WorkspaceCourse[]>([]);
+  const [courseWorkMap, setCourseWorkMap] = useState<Record<string, WorkspaceCourseWork[]>>({});
   const [events, setEvents] = useState<WorkspaceCalendarEvent[]>([]);
   const [tasks, setTasks] = useState<WorkspaceTask[]>([]);
+  const [taskListId, setTaskListId] = useState<string>('@default');
   const [loading, setLoading] = useState(false);
-  const [cognitiveOverload, setCognitiveOverload] = useState(false);
-  const [decomposedTask, setDecomposedTask] = useState<{
-    original: string;
-    steps: string[];
-  } | null>(null);
-  const [activeStepIndex, setActiveStepIndex] = useState(0);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [aiGenerating, setAiGenerating] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  const [showAddTaskForm, setShowAddTaskForm] = useState(false);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
+  // Inline creation drawers
+  const [showAddCourse, setShowAddCourse] = useState(false);
+  const [newCourseName, setNewCourseName] = useState('');
+  const [newCourseSection, setNewCourseSection] = useState('');
 
-  const [showAddEventForm, setShowAddEventForm] = useState(false);
+  const [showAddEvent, setShowAddEvent] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState('');
-  const [newEventDate, setNewEventDate] = useState('');
+  const [newEventDate, setNewEventDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [newEventTime, setNewEventTime] = useState('15:00');
 
-  const loadDashboardData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [coursesRes, calendarRes, tasksRes] = await Promise.all([
-        classroomService.listCourses(5).catch(() => null),
-        calendarService.listEvents().catch(() => null),
-        tasksService.listTasks().catch(() => null),
-      ]);
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskNotes, setNewTaskNotes] = useState('');
 
-      if (coursesRes?.courses) setCourses(coursesRes.courses);
-      if (calendarRes?.items) setEvents(calendarRes.items);
-      if (tasksRes?.items) {
-        setTasks(tasksRes.items);
-        setCognitiveOverload(tasksRes.items.length > 3);
-      }
-    } finally {
-      setLoading(false);
+  const [breakingTaskId, setBreakingTaskId] = useState<string | null>(null);
+  const [microStepsByTask, setMicroStepsByTask] = useState<Record<string, string[]>>({});
+
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  const loadWorkspaceData = useCallback(async () => {
+    if (!workspaceConnected) {
+      setCourses([]);
+      setEvents([]);
+      setTasks([]);
+      setSyncError(null);
+      return;
     }
-  }, []);
+
+    setLoading(true);
+    setSyncError(null);
+    const errors: string[] = [];
+
+    const [coursesRes, eventsRes, taskListsRes] = await Promise.allSettled([
+      classroomService.listCourses(),
+      calendarService.listEvents(),
+      tasksService.listTaskLists(),
+    ]);
+
+    if (coursesRes.status === 'fulfilled') {
+      const activeCourses = coursesRes.value.courses ?? [];
+      setCourses(activeCourses);
+
+      const topCourses = activeCourses.slice(0, 3);
+      const cwResults = await Promise.allSettled(
+        topCourses.map((c) => classroomService.listCourseWork(c.id))
+      );
+      const nextMap: Record<string, WorkspaceCourseWork[]> = {};
+      topCourses.forEach((course, idx) => {
+        const res = cwResults[idx];
+        if (res.status === 'fulfilled') {
+          nextMap[course.id] = (res.value.courseWork ?? []).slice(0, 3);
+        }
+      });
+      setCourseWorkMap(nextMap);
+    } else if (!(coursesRes.reason instanceof WorkspaceAuthError)) {
+      errors.push('Classroom');
+    }
+
+    if (eventsRes.status === 'fulfilled') {
+      setEvents(eventsRes.value.items ?? []);
+    } else if (!(eventsRes.reason instanceof WorkspaceAuthError)) {
+      errors.push('Calendar');
+    }
+
+    if (taskListsRes.status === 'fulfilled') {
+      const lists = taskListsRes.value.items ?? [];
+      const primaryId = lists[0]?.id || '@default';
+      setTaskListId(primaryId);
+      try {
+        const taskItemsRes = await tasksService.listTasks(primaryId);
+        setTasks(taskItemsRes.items ?? []);
+      } catch {
+        errors.push('Tasks');
+      }
+    } else if (!(taskListsRes.reason instanceof WorkspaceAuthError)) {
+      errors.push('Tasks');
+    }
+
+    if (errors.length > 0) {
+      setSyncError(
+        `Alcuni servizi (${errors.join(', ')}) hanno risposto con un errore. Verifica i permessi o riprova la sincronizzazione.`
+      );
+    }
+
+    setLoading(false);
+  }, [workspaceConnected]);
 
   useEffect(() => {
-    void loadDashboardData();
-    return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, [loadDashboardData]);
+    void loadWorkspaceData();
+  }, [loadWorkspaceData]);
 
-  const handleDecomposeTask = async (taskTitle: string, category = 'Generale') => {
-    setAiGenerating(true);
+  const runConfirmedAction = async () => {
+    if (!pendingConfirm) return;
+    setConfirmLoading(true);
     try {
-      const steps = await aiService.decomposeTask(taskTitle, category);
-      setDecomposedTask({ original: taskTitle, steps });
-      setActiveStepIndex(0);
+      await pendingConfirm.action();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Operazione Workspace non riuscita.';
+      toast({ title: 'Errore Google Workspace', description: msg, variant: 'error' });
     } finally {
-      setAiGenerating(false);
+      setConfirmLoading(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handleCreateNewTask = async (e: React.FormEvent) => {
+  const requestCreateCourse = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = newTaskTitle.trim();
-    if (!trimmed) return;
-
-    const res = await tasksService.createTask(trimmed).catch(() => null);
-    const createdItem: WorkspaceTask = {
-      id: res?.id || `task-${Date.now()}`,
-      title: trimmed,
-      status: 'needsAction',
-    };
-    setTasks((prev) => {
-      const next = [createdItem, ...prev];
-      setCognitiveOverload(next.length > 3);
-      return next;
+    if (!newCourseName.trim()) return;
+    const title = newCourseName.trim();
+    const section = newCourseSection.trim();
+    setPendingConfirm({
+      title: 'Creare un nuovo corso su Google Classroom?',
+      description: `Verrà creato il corso "${title}"${section ? ` (${section})` : ''} sul tuo account Google Classroom.`,
+      confirmLabel: 'Crea corso',
+      variant: 'primary',
+      action: async () => {
+        await classroomService.createCourse({ name: title, section: section || undefined });
+        setNewCourseName('');
+        setNewCourseSection('');
+        setShowAddCourse(false);
+        toast({
+          title: 'Corso creato su Classroom',
+          description: `"${title}" è ora attivo nel tuo registro.`,
+          variant: 'success',
+        });
+        await loadWorkspaceData();
+      },
     });
-    setNewTaskTitle('');
-    setShowAddTaskForm(false);
   };
 
-  const handleCreateNewEvent = async (e: React.FormEvent) => {
+  const requestCreateEvent = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = newEventTitle.trim();
-    if (!trimmed) return;
+    if (!newEventTitle.trim()) return;
+    const summary = newEventTitle.trim();
+    const startIso = new Date(`${newEventDate}T${newEventTime}:00`).toISOString();
+    const endIso = new Date(new Date(startIso).getTime() + 60 * 60 * 1000).toISOString();
 
-    const startTime = newEventDate
-      ? new Date(newEventDate).toISOString()
-      : new Date(Date.now() + 3600000).toISOString();
-    const endTime = new Date(new Date(startTime).getTime() + 3600000).toISOString();
-
-    await calendarService
-      .createEvent({
-        summary: trimmed,
-        start: { dateTime: startTime },
-        end: { dateTime: endTime },
-      })
-      .catch(() => null);
-
-    const createdEvent: WorkspaceCalendarEvent = {
-      id: `ev-${Date.now()}`,
-      summary: trimmed,
-      start: { dateTime: startTime },
-    };
-
-    setEvents((prev) => [createdEvent, ...prev]);
-    setNewEventTitle('');
-    setNewEventDate('');
-    setShowAddEventForm(false);
+    setPendingConfirm({
+      title: 'Aggiungere evento su Google Calendar?',
+      description: `Verrà pianificato "${summary}" il ${newEventDate} alle ${newEventTime} sul tuo Google Calendar primario.`,
+      confirmLabel: 'Salva evento',
+      variant: 'primary',
+      action: async () => {
+        await calendarService.createEvent({
+          summary,
+          start: { dateTime: startIso },
+          end: { dateTime: endIso },
+        });
+        setNewEventTitle('');
+        setShowAddEvent(false);
+        toast({
+          title: 'Evento aggiunto a Google Calendar',
+          description: `"${summary}" sincronizzato correttamente.`,
+          variant: 'success',
+        });
+        await loadWorkspaceData();
+      },
+    });
   };
 
-  const toggleAudioStep = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !decomposedTask) return;
+  const requestDeleteEvent = (ev: WorkspaceCalendarEvent) => {
+    setPendingConfirm({
+      title: 'Eliminare questo evento da Google Calendar?',
+      description: `L’evento "${ev.summary || 'Senza titolo'}" verrà rimosso dal tuo calendario Google.`,
+      confirmLabel: 'Elimina evento',
+      variant: 'danger',
+      action: async () => {
+        await calendarService.deleteEvent(ev.id);
+        setEvents((prev) => prev.filter((item) => item.id !== ev.id));
+        toast({
+          title: 'Evento eliminato',
+          description: `"${ev.summary || 'Evento'}" rimosso da Google Calendar.`,
+          variant: 'info',
+        });
+      },
+    });
+  };
 
-    if (!isPlayingAudio) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(decomposedTask.steps[activeStepIndex]);
-      utterance.lang = 'it-IT';
-      utterance.rate = 0.9;
-      utterance.onend = () => setIsPlayingAudio(false);
-      utterance.onerror = () => setIsPlayingAudio(false);
-      window.speechSynthesis.speak(utterance);
-      setIsPlayingAudio(true);
-    } else {
-      window.speechSynthesis.cancel();
-      setIsPlayingAudio(false);
+  const requestCreateTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    const title = newTaskTitle.trim();
+    const notes = newTaskNotes.trim();
+    setPendingConfirm({
+      title: 'Creare nuova attività su Google Tasks?',
+      description: `L’attività "${title}" verrà aggiunta alla tua lista Google Tasks.`,
+      confirmLabel: 'Crea attività',
+      variant: 'primary',
+      action: async () => {
+        await tasksService.createTask(title, notes || undefined, taskListId);
+        setNewTaskTitle('');
+        setNewTaskNotes('');
+        setShowAddTask(false);
+        toast({
+          title: 'Attività creata su Google Tasks',
+          description: `"${title}" aggiunta alla lista.`,
+          variant: 'success',
+        });
+        await loadWorkspaceData();
+      },
+    });
+  };
+
+  const requestToggleTask = (task: WorkspaceTask) => {
+    const nextStatus = task.status === 'completed' ? 'needsAction' : 'completed';
+    setPendingConfirm({
+      title:
+        nextStatus === 'completed'
+          ? 'Segnare attività come completata?'
+          : 'Riaprire questa attività su Google Tasks?',
+      description: `Lo stato di "${task.title}" verrà aggiornato su Google Tasks.`,
+      confirmLabel: nextStatus === 'completed' ? 'Completa' : 'Riapri',
+      variant: 'primary',
+      action: async () => {
+        await tasksService.updateTaskStatus(task.id, nextStatus, taskListId);
+        setTasks((prev) =>
+          prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
+        );
+        toast({
+          title: nextStatus === 'completed' ? 'Attività completata' : 'Attività riaperta',
+          description: task.title,
+          variant: 'success',
+        });
+      },
+    });
+  };
+
+  const requestDeleteTask = (task: WorkspaceTask) => {
+    setPendingConfirm({
+      title: 'Eliminare attività da Google Tasks?',
+      description: `"${task.title}" verrà eliminata definitivamente da Google Tasks.`,
+      confirmLabel: 'Elimina',
+      variant: 'danger',
+      action: async () => {
+        await tasksService.deleteTask(task.id, taskListId);
+        setTasks((prev) => prev.filter((t) => t.id !== task.id));
+        toast({
+          title: 'Attività eliminata',
+          description: task.title,
+          variant: 'info',
+        });
+      },
+    });
+  };
+
+  const handleDecomposeTask = async (task: WorkspaceTask) => {
+    setBreakingTaskId(task.id);
+    try {
+      const steps = await aiService.decomposeTask(task.title, task.notes);
+      setMicroStepsByTask((prev) => ({ ...prev, [task.id]: steps }));
+    } catch {
+      toast({
+        title: 'Scomposizione non disponibile',
+        description: 'Riprova tra qualche istante.',
+        variant: 'warning',
+      });
+    } finally {
+      setBreakingTaskId(null);
     }
   };
+
+  const speakText = (text: string) => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'it-IT';
+      utterance.rate = user.neuroSettings?.ttsRate ?? 0.95;
+      utterance.pitch = user.neuroSettings?.ttsPitch ?? 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const openTasksCount = tasks.filter((t) => t.status !== 'completed').length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-slate-900 via-cyan-950/40 to-slate-900 border border-slate-800 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-cyan-400 font-mono text-xs">
-              <Brain className="w-4 h-4 animate-pulse" />
-              <span>QUANTALY ADAPTIVE ENGINE ACTIVE</span>
-            </div>
-            <h2 className="text-2xl font-black text-white tracking-tight">
-              Bentornato/a, {user.displayName} 👋
-            </h2>
-            <p className="text-xs text-slate-400 max-w-2xl">
-              Pannello centrale operativo integrato con Google Classroom, Calendar e Tasks. I carichi
-              di studio sono monitorati con bilanciamento cognitivo.
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Header Welcome & Primary Actions */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#1E2026]">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
+            Console Google Workspace
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
+            Ciao, {user.displayName.split(' ')[0]}
+          </h2>
+          <p className="text-sm text-[#9A9DA6] mt-1">
+            {user.schoolName} · Codice personale{' '}
+            <span className="font-mono text-[#FF6B2B] font-semibold">{user.userCode}</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onNavigate('meet')}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors"
+          >
+            <Video className="w-4 h-4" />
+            <span>Aula Google Meet</span>
+          </button>
 
           <button
             type="button"
-            onClick={() => void loadDashboardData()}
-            disabled={loading}
-            className="px-4 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs transition-all flex items-center gap-2 shadow-lg shadow-cyan-500/20 disabled:opacity-50"
+            onClick={() => onNavigate('chat')}
+            className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-sm font-medium text-white flex items-center gap-2 transition-colors"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Sincronizza Workspace
+            <Lock className="w-4 h-4 text-[#FF6B2B]" />
+            <span>Chat E2EE</span>
           </button>
+
+          {workspaceConnected && (
+            <button
+              type="button"
+              onClick={() => void loadWorkspaceData()}
+              disabled={loading}
+              className="px-3.5 py-2.5 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-sm font-medium text-[#CBD5E1] flex items-center gap-2 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 text-[#FF6B2B] ${loading ? 'animate-spin' : ''}`} />
+              <span>Aggiorna</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {cognitiveOverload && (
-        <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/50 flex items-start gap-3 text-amber-200 text-xs">
-          <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
-          <div className="flex-1 space-y-1">
-            <p className="font-bold">Rilevato accumulo di scadenze scolastiche!</p>
-            <p className="text-amber-300/80">
-              Sono presenti più di 3 compiti attivi. Usa "Scomponi in Micro-Step" per trasformare il
-              carico visivo in una guida passo-passo.
-            </p>
-          </div>
+      <WorkspaceConnectBanner
+        connected={workspaceConnected}
+        connecting={isConnectingWorkspace}
+        onConnect={onConnectWorkspace}
+      />
+
+      {syncError && (
+        <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between gap-3">
+          <span>{syncError}</span>
+          <button
+            type="button"
+            onClick={() => void onConnectWorkspace()}
+            className="text-[#FF6B2B] hover:text-[#FF7E45] font-semibold flex-shrink-0"
+          >
+            Riautorizza Google
+          </button>
         </div>
       )}
 
-      {decomposedTask && (
-        <div className="p-5 rounded-3xl bg-slate-900 border border-cyan-500/40 space-y-4 animate-in fade-in">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <span className="font-bold text-xs text-cyan-400 flex items-center gap-2">
-              <Sparkles className="w-4 h-4" /> Micro-Step Guida per: {decomposedTask.original}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                window.speechSynthesis?.cancel();
-                setIsPlayingAudio(false);
-                setDecomposedTask(null);
-              }}
-              className="text-slate-400 hover:text-white text-xs font-bold"
-            >
-              ✕ Chiudi
-            </button>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-mono text-slate-400">
-                Step {activeStepIndex + 1} di {decomposedTask.steps.length}
-              </span>
-              <button
-                type="button"
-                onClick={toggleAudioStep}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500 text-black font-bold text-xs flex items-center gap-1.5"
-              >
-                {isPlayingAudio ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                {isPlayingAudio ? 'Pausa Audio' : 'Ascolta Guida'}
-              </button>
-            </div>
-
-            <p className="text-sm font-semibold text-white leading-relaxed">
-              {decomposedTask.steps[activeStepIndex]}
-            </p>
-
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                disabled={activeStepIndex === 0}
-                onClick={() => setActiveStepIndex((prev) => prev - 1)}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 disabled:opacity-40 text-xs font-bold text-slate-300"
-              >
-                Indietro
-              </button>
-
-              <button
-                type="button"
-                disabled={activeStepIndex === decomposedTask.steps.length - 1}
-                onClick={() => setActiveStepIndex((prev) => prev + 1)}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 disabled:opacity-40 text-xs font-bold flex items-center gap-1"
-              >
-                Prossimo Step <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+      {/* KPI Metric Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Corsi Classroom</p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            {courses.length}
+          </p>
         </div>
-      )}
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Eventi in agenda</p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            {events.length}
+          </p>
+        </div>
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Attività aperte</p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            {openTasksCount}
+          </p>
+        </div>
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Saldo disponibile</p>
+          <p className="font-display text-2xl font-bold text-[#FF6B2B] tabular-nums mt-1">
+            {user.qntTokens.toLocaleString('it-IT')} $QNT
+          </p>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Google Classroom */}
-        <div className="p-5 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-emerald-400" /> Google Classroom
-            </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
-              {courses.length} Corsi
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {courses.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-2">
-                <p className="text-xs text-slate-400">Nessun corso attivo nel registro Classroom.</p>
-                <button
-                  type="button"
-                  onClick={() => void loadDashboardData()}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-bold"
-                >
-                  Sincronizza Google Classroom
-                </button>
-              </div>
-            ) : (
-              courses.map((c) => (
-                <div
-                  key={c.id}
-                  className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1.5 hover:border-emerald-500/40 transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-xs text-white truncate">{c.name}</h4>
-                    <span className="text-[10px] text-emerald-400 font-mono">Attivo</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 line-clamp-1">
-                    {c.section || 'Sezione Didattica Generale'}
-                  </p>
-                </div>
-              ))
+      {/* Main 3-Column Live Workspace Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        {/* Column 1: Google Classroom */}
+        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <BookOpen className="w-4 h-4 text-[#FF6B2B]" />
+              <h3 className="font-display text-base font-bold text-white">Google Classroom</h3>
+            </div>
+            {workspaceConnected && (
+              <button
+                type="button"
+                onClick={() => setShowAddCourse((v) => !v)}
+                className="p-1.5 rounded-lg bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#CBD5E1] transition-colors"
+                title="Crea corso Classroom"
+                aria-label="Crea corso Classroom"
+              >
+                {showAddCourse ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              </button>
             )}
           </div>
-        </div>
 
-        {/* Google Calendar */}
-        <div className="p-5 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-cyan-400" /> Google Calendar
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowAddEventForm((prev) => !prev)}
-              className="p-1 rounded-lg bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30"
-              title="Aggiungi Lezione"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-
-          {showAddEventForm && (
+          {showAddCourse && (
             <form
-              onSubmit={handleCreateNewEvent}
-              className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs"
+              onSubmit={requestCreateCourse}
+              className="p-4 border-b border-[#1E2026] bg-[#050506] space-y-3"
             >
               <input
                 type="text"
                 required
-                placeholder="Titolo Lezione / Verifica"
-                value={newEventTitle}
-                onChange={(e) => setNewEventTitle(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-white"
+                placeholder="Nome corso (es. Fisica 5A)"
+                value={newCourseName}
+                onChange={(e) => setNewCourseName(e.target.value)}
+                className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
               />
               <input
-                type="datetime-local"
-                value={newEventDate}
-                onChange={(e) => setNewEventDate(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-white"
+                type="text"
+                placeholder="Sezione o materia (opzionale)"
+                value={newCourseSection}
+                onChange={(e) => setNewCourseSection(e.target.value)}
+                className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
               />
-              <button type="submit" className="w-full py-1.5 rounded-xl bg-cyan-500 text-black font-bold">
+              <button
+                type="submit"
+                className="w-full py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
+              >
+                Crea su Classroom
+              </button>
+            </form>
+          )}
+
+          <div className="divide-y divide-[#1E2026]">
+            {loading ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">Caricamento corsi da Google Classroom...</p>
+            ) : !workspaceConnected ? (
+              <div className="p-5 space-y-2">
+                <p className="text-xs text-[#9A9DA6]">
+                  Collega il tuo account Google per visualizzare i corsi e i compiti assegnati.
+                </p>
+              </div>
+            ) : courses.length === 0 ? (
+              <div className="p-5 space-y-3">
+                <p className="text-xs text-[#9A9DA6]">
+                  Nessun corso attivo trovato nel tuo account Google Classroom.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAddCourse(true)}
+                  className="text-xs font-semibold text-[#FF6B2B] hover:text-[#FF7E45]"
+                >
+                  + Crea il tuo primo corso
+                </button>
+              </div>
+            ) : (
+              courses.map((course) => {
+                const works = courseWorkMap[course.id] ?? [];
+                return (
+                  <div
+                    key={course.id}
+                    className="p-4 space-y-2 hover:bg-[#141518]/60 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">{course.name}</p>
+                        <p className="text-xs text-[#6B6E77] truncate mt-0.5">
+                          {[
+                            course.section,
+                            course.room,
+                            course.enrollmentCode ? `Codice ${course.enrollmentCode}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || 'Corso attivo'}
+                        </p>
+                      </div>
+                      {course.alternateLink && (
+                        <a
+                          href={course.alternateLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 text-[#6B6E77] hover:text-[#FF6B2B] transition-colors flex-shrink-0"
+                          title="Apri su Google Classroom"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+
+                    {works.length > 0 && (
+                      <div className="pt-2 border-t border-[#1E2026] space-y-1.5">
+                        {works.map((w) => (
+                          <div
+                            key={w.id}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="text-[#CBD5E1] truncate">{w.title}</span>
+                            {w.dueDate && (
+                              <span className="text-[11px] text-[#6B6E77] tabular-nums flex-shrink-0">
+                                {w.dueDate.day}/{w.dueDate.month}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Column 2: Google Calendar */}
+        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Calendar className="w-4 h-4 text-[#FF6B2B]" />
+              <h3 className="font-display text-base font-bold text-white">Google Calendar</h3>
+            </div>
+            {workspaceConnected && (
+              <button
+                type="button"
+                onClick={() => setShowAddEvent((v) => !v)}
+                className="p-1.5 rounded-lg bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#CBD5E1] transition-colors"
+                title="Aggiungi evento"
+                aria-label="Aggiungi evento"
+              >
+                {showAddEvent ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              </button>
+            )}
+          </div>
+
+          {showAddEvent && (
+            <form
+              onSubmit={requestCreateEvent}
+              className="p-4 border-b border-[#1E2026] bg-[#050506] space-y-3"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Titolo lezione o verifica"
+                value={newEventTitle}
+                onChange={(e) => setNewEventTitle(e.target.value)}
+                className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  required
+                  value={newEventDate}
+                  onChange={(e) => setNewEventDate(e.target.value)}
+                  className="bg-[#0D0E10] border border-[#222429] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#FF6B2B]"
+                />
+                <input
+                  type="time"
+                  required
+                  value={newEventTime}
+                  onChange={(e) => setNewEventTime(e.target.value)}
+                  className="bg-[#0D0E10] border border-[#222429] rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#FF6B2B]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
+              >
                 Salva su Google Calendar
               </button>
             </form>
           )}
 
-          <div className="space-y-3">
-            {events.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-2">
-                <p className="text-xs text-slate-400">Nessun evento in agenda.</p>
+          <div className="divide-y divide-[#1E2026]">
+            {loading ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">Caricamento eventi da Google Calendar...</p>
+            ) : !workspaceConnected ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">
+                Collega Google Workspace per sincronizzare le lezioni e le verifiche in agenda.
+              </p>
+            ) : events.length === 0 ? (
+              <div className="p-5 space-y-3">
+                <p className="text-xs text-[#9A9DA6]">
+                  Nessun evento programmato nei prossimi giorni.
+                </p>
                 <button
                   type="button"
-                  onClick={() => setShowAddEventForm(true)}
-                  className="px-3 py-1.5 rounded-xl bg-cyan-500 text-black font-extrabold text-xs"
+                  onClick={() => setShowAddEvent(true)}
+                  className="text-xs font-semibold text-[#FF6B2B] hover:text-[#FF7E45]"
                 >
-                  Aggiungi la tua prima Lezione
+                  + Aggiungi una lezione in agenda
                 </button>
               </div>
             ) : (
-              events.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1 hover:border-cyan-500/40 transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-xs text-white truncate">{ev.summary}</h4>
-                    <Clock className="w-3 h-3 text-cyan-400" />
+              events.slice(0, 8).map((ev) => {
+                const startRaw = ev.start?.dateTime || ev.start?.date;
+                const formattedDate = startRaw
+                  ? new Date(startRaw).toLocaleString('it-IT', {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: ev.start?.dateTime ? '2-digit' : undefined,
+                      minute: ev.start?.dateTime ? '2-digit' : undefined,
+                    })
+                  : 'Orario da definire';
+
+                return (
+                  <div
+                    key={ev.id}
+                    className="p-4 flex items-start justify-between gap-3 hover:bg-[#141518]/60 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
+                        {ev.summary || 'Evento senza titolo'}
+                      </p>
+                      <p className="text-xs text-[#9A9DA6] tabular-nums mt-0.5">{formattedDate}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => requestDeleteEvent(ev)}
+                      className="p-1.5 text-[#6B6E77] hover:text-rose-400 transition-colors flex-shrink-0"
+                      title="Elimina evento"
+                      aria-label="Elimina evento"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <p className="text-[10px] text-cyan-300 font-mono">
-                    {ev.start?.dateTime
-                      ? new Date(ev.start.dateTime).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : 'Tutto il giorno'}
-                  </p>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Google Tasks */}
-        <div className="p-5 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="font-bold text-sm text-white flex items-center gap-2">
-              <CheckSquare className="w-4 h-4 text-purple-400" /> Google Tasks
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowAddTaskForm((prev) => !prev)}
-              className="p-1 rounded-lg bg-purple-500/20 text-purple-300 hover:bg-purple-500/30"
-              title="Aggiungi Task"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+        {/* Column 3: Google Tasks */}
+        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <CheckSquare className="w-4 h-4 text-[#FF6B2B]" />
+              <h3 className="font-display text-base font-bold text-white">Google Tasks</h3>
+            </div>
+            {workspaceConnected && (
+              <button
+                type="button"
+                onClick={() => setShowAddTask((v) => !v)}
+                className="p-1.5 rounded-lg bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#CBD5E1] transition-colors"
+                title="Nuova attività"
+                aria-label="Nuova attività"
+              >
+                {showAddTask ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              </button>
+            )}
           </div>
 
-          {showAddTaskForm && (
+          {showAddTask && (
             <form
-              onSubmit={handleCreateNewTask}
-              className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs"
+              onSubmit={requestCreateTask}
+              className="p-4 border-b border-[#1E2026] bg-[#050506] space-y-3"
             >
               <input
                 type="text"
                 required
-                placeholder="Titolo compito o argomento studio..."
+                placeholder="Titolo attività (es. Esercizi pag. 42)"
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-white"
+                className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+              />
+              <input
+                type="text"
+                placeholder="Note aggiuntive (opzionale)"
+                value={newTaskNotes}
+                onChange={(e) => setNewTaskNotes(e.target.value)}
+                className="w-full bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
               />
               <button
                 type="submit"
-                className="w-full py-1.5 rounded-xl bg-purple-500 text-black font-bold"
+                className="w-full py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors"
               >
                 Salva su Google Tasks
               </button>
             </form>
           )}
 
-          <div className="space-y-3">
-            {tasks.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-2">
-                <p className="text-xs text-slate-400">Nessuna task in corso.</p>
+          <div className="divide-y divide-[#1E2026]">
+            {loading ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">Caricamento attività da Google Tasks...</p>
+            ) : !workspaceConnected ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">
+                Collega Google Workspace per gestire i tuoi compiti e scomporli in micro-passi.
+              </p>
+            ) : tasks.length === 0 ? (
+              <div className="p-5 space-y-3">
+                <p className="text-xs text-[#9A9DA6]">
+                  Nessuna attività nella tua lista Google Tasks.
+                </p>
                 <button
                   type="button"
-                  onClick={() => setShowAddTaskForm(true)}
-                  className="px-3 py-1.5 rounded-xl bg-purple-500 text-black font-extrabold text-xs"
+                  onClick={() => setShowAddTask(true)}
+                  className="text-xs font-semibold text-[#FF6B2B] hover:text-[#FF7E45]"
                 >
-                  Crea la tua prima Task
+                  + Crea la prima attività
                 </button>
               </div>
             ) : (
-              tasks.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-2 hover:border-purple-500/40 transition-all"
-                >
-                  <h4 className="font-bold text-xs text-white">{t.title}</h4>
-                  <button
-                    type="button"
-                    onClick={() => void handleDecomposeTask(t.title)}
-                    disabled={aiGenerating}
-                    className="w-full py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+              tasks.slice(0, 10).map((task) => {
+                const isDone = task.status === 'completed';
+                const steps = microStepsByTask[task.id];
+                return (
+                  <div
+                    key={task.id}
+                    className="p-4 space-y-2 hover:bg-[#141518]/60 transition-colors"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                    Scomponi in Micro-Step
-                  </button>
-                </div>
-              ))
+                    <div className="flex items-start justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => requestToggleTask(task)}
+                        className="mt-0.5 text-[#FF6B2B] hover:text-[#FF7E45] flex-shrink-0"
+                        aria-label={isDone ? 'Riapri attività' : 'Completa attività'}
+                      >
+                        {isDone ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Square className="w-4 h-4 text-[#6B6E77]" />
+                        )}
+                      </button>
+
+                      <div className="flex-1 min-w-0">
+                        <p
+                          className={`text-sm font-medium leading-snug ${
+                            isDone ? 'line-through text-[#6B6E77]' : 'text-white'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        {task.notes && (
+                          <p className="text-xs text-[#6B6E77] mt-0.5 line-clamp-2">{task.notes}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => speakText(task.title)}
+                          className="p-1 text-[#6B6E77] hover:text-white transition-colors"
+                          title="Leggi ad alta voce"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDecomposeTask(task)}
+                          disabled={breakingTaskId === task.id}
+                          className="p-1 text-[#6B6E77] hover:text-[#FF6B2B] transition-colors disabled:opacity-40"
+                          title="Dividi in micro-passi"
+                        >
+                          <ListChecks className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteTask(task)}
+                          className="p-1 text-[#6B6E77] hover:text-rose-400 transition-colors"
+                          title="Elimina attività"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {steps && steps.length > 0 && (
+                      <ol className="pl-6 space-y-1 text-xs text-[#9A9DA6] list-decimal">
+                        {steps.map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
-        </div>
+        </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Conferma'}
+        variant={pendingConfirm?.variant || 'primary'}
+        loading={confirmLoading}
+        onConfirm={runConfirmedAction}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

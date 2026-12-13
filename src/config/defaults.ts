@@ -6,15 +6,24 @@ export const DEFAULT_SCHOOL_NAME = 'ITT Informatico Marconi';
 
 export const DEFAULT_NEURO_SETTINGS: NeuroSettings = {
   dyslexicFont: false,
+  fontFamily: 'default',
   contrastMode: 'glow-dark',
+  fontScale: 100,
   letterSpacing: 0,
+  wordSpacing: 0,
   lineHeight: 1.5,
   cognitiveFatigueDetection: true,
   audioSynthesis: true,
+  ttsRate: 1.0,
+  ttsPitch: 1.0,
   audioPauseDuration: 30,
-  letterInversionHighlight: true,
+  letterInversionHighlight: false,
+  bionicReading: false,
   readingLineMask: false,
-  aiFontName: 'OpenDyslexic Dynamic',
+  colorOverlay: 'none',
+  reducedMotion: false,
+  focusHighlight: false,
+  aiFontName: 'Standard Chiaro',
 };
 
 export const PRESET_AVATARS: string[] = [

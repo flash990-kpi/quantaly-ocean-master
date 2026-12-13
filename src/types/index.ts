@@ -1,22 +1,51 @@
 export type UserRole = 'student' | 'teacher' | 'headmaster';
 
-export type ContrastMode = 'glow-dark' | 'sepia' | 'high-contrast' | 'monochrome';
+export type ContrastMode =
+  | 'glow-dark'
+  | 'sepia'
+  | 'high-contrast'
+  | 'monochrome'
+  | 'soft-cream';
+
+export type AccessibleFontFamily =
+  | 'default'
+  | 'dyslexic'
+  | 'lexend'
+  | 'atkinson';
+
+export type IrlenOverlayMode =
+  | 'none'
+  | 'warm-cream'
+  | 'soft-yellow'
+  | 'calm-blue'
+  | 'mint-green';
 
 export interface NeuroSettings {
   dyslexicFont: boolean;
+  fontFamily?: AccessibleFontFamily;
   contrastMode: ContrastMode;
-  letterSpacing: number; // px
-  lineHeight: number; // ratio
+  fontScale?: number; // 90 to 135 (%)
+  letterSpacing: number; // em
+  wordSpacing?: number; // em
+  lineHeight: number;
   cognitiveFatigueDetection: boolean;
   audioSynthesis: boolean;
-  audioPauseDuration?: number; // seconds, e.g. 30
+  ttsRate?: number; // 0.6 to 1.4
+  ttsPitch?: number; // 0.8 to 1.2
+  audioPauseDuration?: number;
   letterInversionHighlight?: boolean;
+  bionicReading?: boolean;
   readingLineMask?: boolean;
+  colorOverlay?: IrlenOverlayMode;
+  reducedMotion?: boolean;
+  focusHighlight?: boolean;
   aiFontName?: string;
 }
 
 export interface UserProfile {
   uid: string;
+  userCode: string; // Permanent immutable user code (e.g. QNT-7K4M92)
+  publicKeyJwk?: string; // ECDH P-256 public key for E2EE chat
   email: string;
   displayName: string;
   photoURL?: string;
@@ -41,12 +70,39 @@ export type AppTabId =
   | 'meet'
   | 'calendar'
   | 'forms'
+  | 'chat'
   | 'community'
   | 'accessibility'
   | 'marketplace'
   | 'quizzes'
   | 'awards'
   | 'profile';
+
+export interface EncryptedContact {
+  uid: string;
+  userCode: string;
+  displayName: string;
+  schoolName: string;
+  role: UserRole;
+  photoURL?: string;
+  publicKeyJwk?: string;
+  addedAt: string;
+}
+
+export interface EncryptedDirectMessage {
+  id: string;
+  pairId: string;
+  senderUid: string;
+  recipientUid: string;
+  ciphertextB64: string;
+  ivB64: string;
+  senderPublicKeyJwk?: string;
+  algorithm: 'ECDH-P256-AES-256-GCM';
+  createdAtMs: number;
+  timestamp: string;
+  decryptedText?: string;
+  decryptionError?: boolean;
+}
 
 export type MarketplaceItemType =
   | 'notes'
@@ -66,6 +122,7 @@ export interface MarketplaceItem {
   priceQnt: number;
   rating: number;
   reviewsCount: number;
+  salesCount?: number;
   description: string;
   type: MarketplaceItemType;
   previewText: string;
@@ -75,6 +132,7 @@ export interface MarketplaceItem {
   pdfFileName?: string;
   pdfFileSize?: string;
   purchasedAt?: string;
+  createdAt?: string;
   verifiedByPeer: boolean;
 }
 
@@ -82,6 +140,61 @@ export type NewMarketplaceItemInput = Omit<
   MarketplaceItem,
   'id' | 'rating' | 'reviewsCount' | 'verifiedByPeer'
 >;
+
+export interface TokenTransaction {
+  id: string;
+  type: 'credit' | 'debit';
+  amount: number;
+  reason: string;
+  balanceAfter: number;
+  itemId?: string;
+  counterparty?: string;
+  timestamp: string;
+}
+
+export interface MeetRoom {
+  code: string;
+  title: string;
+  hostUid: string;
+  hostName: string;
+  meetUri: string;
+  syncedWithGoogleMeet: boolean;
+  status: 'live' | 'ended';
+  createdAt: string;
+}
+
+export interface MeetRoomMessage {
+  id: string;
+  roomCode: string;
+  senderUid: string;
+  senderName: string;
+  senderRole?: UserRole;
+  text: string;
+  timestamp: string;
+  createdAtMs: number;
+  flagged?: boolean;
+}
+
+export interface AwardsLeaderboardEntry {
+  uid: string;
+  displayName: string;
+  schoolName: string;
+  bestScore: number;
+  totalAwardsQnt: number;
+  accuracy: number;
+  matchesPlayed: number;
+  violations: number;
+  updatedAt: string;
+}
+
+export interface AwardsRoom {
+  code: string;
+  hostUid: string;
+  hostName: string;
+  members: Array<{ uid: string; name: string; ready: boolean }>;
+  status: 'waiting' | 'in_progress' | 'completed';
+  createdAt: string;
+}
 
 export interface UserInvite {
   id: string;
@@ -134,6 +247,7 @@ export interface QuizItem {
   title: string;
   subject: string;
   author: string;
+  authorUid?: string;
   questionsCount: number;
   tokenReward: number;
   hitlStatus: 'pending' | 'approved';
@@ -144,6 +258,7 @@ export interface QuizItem {
 
 export interface StemQuestion {
   id: string;
+  category?: string;
   question: string;
   options: string[];
   correctOption: number;
@@ -159,6 +274,20 @@ export interface WorkspaceCourse {
   id: string;
   name: string;
   section?: string;
+  room?: string;
+  enrollmentCode?: string;
+  alternateLink?: string;
+}
+
+export interface WorkspaceCourseWork {
+  id: string;
+  courseId: string;
+  courseName?: string;
+  title: string;
+  description?: string;
+  alternateLink?: string;
+  maxPoints?: number;
+  dueDate?: { year: number; month: number; day: number };
 }
 
 export interface WorkspaceCalendarEvent {
@@ -168,6 +297,7 @@ export interface WorkspaceCalendarEvent {
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
   hangoutLink?: string;
+  htmlLink?: string;
   conferenceData?: {
     entryPoints?: Array<{ uri?: string }>;
   };
@@ -179,6 +309,7 @@ export interface WorkspaceTask {
   title: string;
   notes?: string;
   status?: string;
+  due?: string;
 }
 
 export interface WorkspaceDriveFile {
@@ -186,6 +317,7 @@ export interface WorkspaceDriveFile {
   name: string;
   mimeType: string;
   webViewLink?: string;
+  modifiedTime?: string;
 }
 
 export interface ToastMessage {

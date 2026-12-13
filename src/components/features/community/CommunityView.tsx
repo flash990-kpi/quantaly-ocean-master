@@ -1,339 +1,427 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Users,
   Search,
-  MessageSquare,
-  ShieldCheck,
-  UserPlus,
-  PhoneCall,
-  Video,
-  Lock,
   Send,
-  AlertCircle,
-  Eye,
+  ShieldCheck,
+  Video,
+  UserPlus,
+  Check,
+  X,
 } from 'lucide-react';
-import type { ChatMessage, UserProfile } from '@/types';
-import PublicProfileModal from '@/components/modals/PublicProfileModal';
-import { contactsService } from '@/lib/workspaceService';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { userService, type PublicUserSummary } from '@/services/userService';
 import { communityService } from '@/services/communityService';
 import { useToast } from '@/context/ToastContext';
+import PublicProfileModal from '@/components/modals/PublicProfileModal';
+import type { ChatMessage, UserInvite, UserProfile } from '@/types';
 
 interface CommunityViewProps {
   user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => void;
+  onSendInvite: (targetUidOrEmail: string, targetName: string) => void;
+  onOpenMeet: () => void;
 }
 
-export default function CommunityView({ user }: CommunityViewProps) {
+export default function CommunityView({
+  user,
+  onSendInvite,
+  onOpenMeet,
+}: CommunityViewProps) {
   const { toast } = useToast();
-  const [contactsCount, setContactsCount] = useState(0);
-  const [firestoreUsers, setFirestoreUsers] = useState<PublicUserSummary[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeChatUser, setActiveChatUser] = useState<PublicUserSummary | null>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [inputText, setInputText] = useState('');
-  const [isSending, setIsSending] = useState(false);
-  const [moderationNotice, setModerationNotice] = useState<string | null>(null);
-  const [selectedProfileUser, setSelectedProfileUser] = useState<UserProfile | null>(null);
+  const [directory, setDirectory] = useState<PublicUserSummary[]>([]);
+  const [incomingInvites, setIncomingInvites] = useState<UserInvite[]>([]);
+  const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const loadDirectory = useCallback(async () => {
-    const [peopleRes, usersList] = await Promise.all([
-      contactsService.listContacts(10).catch(() => null),
-      userService.listUsers(user.uid, 25),
-    ]);
+  const [selectedPeer, setSelectedPeer] = useState<UserProfile | null>(null);
+  const [profileModalTarget, setProfileModalTarget] = useState<UserProfile | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
-    if (Array.isArray(peopleRes?.connections)) {
-      setContactsCount(peopleRes.connections.length);
-    }
-    setFirestoreUsers(usersList);
+  useEffect(() => {
+    let active = true;
+    setLoadingDirectory(true);
+    userService
+      .listUsers(user.uid, 40)
+      .then((list) => {
+        if (active) setDirectory(list);
+      })
+      .finally(() => {
+        if (active) setLoadingDirectory(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [user.uid]);
 
   useEffect(() => {
-    void loadDirectory();
-  }, [loadDirectory]);
+    if (user.isDemoUser) return;
+    const q = query(
+      collection(db, 'user_invites'),
+      where('toUid', '==', user.uid),
+      where('status', '==', 'pending')
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      setIncomingInvites(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<UserInvite, 'id'>),
+        }))
+      );
+    });
+    return () => unsub();
+  }, [user.uid, user.isDemoUser]);
 
   useEffect(() => {
-    if (!activeChatUser || user.isDemoUser) {
-      setChatMessages([]);
+    if (!selectedPeer) {
+      setMessages([]);
       return;
     }
-
-    const unsubscribe = communityService.subscribeToConversation(
+    if (user.isDemoUser) {
+      setMessages([]);
+      return;
+    }
+    const unsub = communityService.subscribeToConversation(
       user.uid,
-      activeChatUser.uid,
-      (msgs) => setChatMessages(msgs)
+      selectedPeer.uid,
+      setMessages
     );
-    return () => unsubscribe();
-  }, [activeChatUser, user.uid, user.isDemoUser]);
+    return () => unsub();
+  }, [selectedPeer, user.uid, user.isDemoUser]);
 
-  const handleSendInvite = async (target: Pick<UserProfile, 'uid' | 'displayName'>) => {
-    await communityService.sendInvite(user, target.uid);
-    toast({
-      title: 'Invito inviato',
-      description: `Richiesta di connessione inviata a ${target.displayName}.`,
-      variant: 'success',
-    });
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  const handleRespondInvite = async (invite: UserInvite, status: 'accepted' | 'rejected') => {
+    try {
+      await updateDoc(doc(db, 'user_invites', invite.id), { status });
+      toast({
+        title: status === 'accepted' ? 'Invito accettato' : 'Invito rifiutato',
+        description: `${invite.fromName} ${
+          status === 'accepted' ? 'è ora connesso con te.' : 'non è stato aggiunto.'
+        }`,
+        variant: status === 'accepted' ? 'success' : 'info',
+      });
+    } catch {
+      toast({
+        title: 'Errore aggiornamento invito',
+        description: 'Riprova tra qualche istante.',
+        variant: 'error',
+      });
+    }
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = inputText.trim();
-    if (!trimmed || !activeChatUser || isSending) return;
-
-    setIsSending(true);
-    setModerationNotice(null);
-
+    if (!selectedPeer || !chatInput.trim() || sending) return;
+    setSending(true);
     try {
-      const result = await communityService.sendModeratedMessage(
+      const res = await communityService.sendModeratedMessage(
         user.uid,
-        activeChatUser.uid,
-        trimmed,
+        selectedPeer.uid,
+        chatInput.trim(),
         user.isDemoUser
       );
-
-      if (user.isDemoUser) {
-        setChatMessages((prev) => [...prev, result.message]);
+      setChatInput('');
+      if (res.isToxic) {
+        toast({
+          title: 'Messaggio filtrato',
+          description: res.flaggedReason || 'Linguaggio non consentito in ambito scolastico.',
+          variant: 'warning',
+        });
       }
-
-      if (result.isToxic) {
-        setModerationNotice(
-          `⚠️ Protocollo HITL Moderazione: ${result.flaggedReason || 'Il messaggio richiede verifica dal moderatore.'}`
-        );
-      }
-
-      setInputText('');
-    } catch {
-      toast({
-        title: 'Invio non riuscito',
-        description: 'Impossibile inviare il messaggio in questo momento.',
-        variant: 'error',
-      });
+      setMessages((prev) =>
+        prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invio messaggio non riuscito.';
+      toast({ title: 'Errore chat', description: msg, variant: 'error' });
     } finally {
-      setIsSending(false);
+      setSending(false);
     }
   };
 
-  const filteredUsers = firestoreUsers.filter(
-    (u) =>
-      u.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredDirectory = directory.filter((u) => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.displayName.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.schoolName.toLowerCase().includes(q) ||
+      u.userCode.toLowerCase().includes(q)
+    );
+  });
+
+  const toUserProfile = (summary: PublicUserSummary): UserProfile => ({
+    uid: summary.uid,
+    userCode: summary.userCode,
+    publicKeyJwk: summary.publicKeyJwk,
+    email: summary.email,
+    displayName: summary.displayName,
+    photoURL: summary.photoURL,
+    schoolName: summary.schoolName,
+    role: summary.role,
+    qntTokens: summary.qntTokens,
+    level: summary.level,
+    badges: summary.badges,
+    status: summary.status,
+    bio: summary.bio,
+    displayAge: summary.displayAge,
+    country: summary.country,
+    language: summary.language,
+  });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2026]">
         <div>
-          <h2 className="text-xl font-black text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-cyan-400" /> Rubrica & Social Network Scolastico
-          </h2>
-          <p className="text-xs text-slate-400">
-            Directory utenti Firestore{contactsCount > 0 ? ` (${contactsCount} contatti Google)` : ''}{' '}
-            e messaggistica con filtro di moderazione HITL.
+          <h2 className="font-display text-2xl font-bold text-white">Rubrica Scuola</h2>
+          <p className="text-sm text-[#9A9DA6] mt-1">
+            Esplora studenti e docenti della rete, copia il loro codice per la Chat E2EE oppure
+            avvia una chat scolastica moderata.
           </p>
         </div>
 
-        <span className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-cyan-950 text-cyan-300 border border-cyan-800 flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-cyan-400" /> Moderazione HITL Attiva
-        </span>
+        <button
+          type="button"
+          onClick={onOpenMeet}
+          className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-semibold text-white flex items-center gap-2 transition-colors self-start sm:self-auto"
+        >
+          <Video className="w-4 h-4 text-[#FF6B2B]" />
+          <span>Apri Aula Google Meet</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="space-y-4">
-          <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-white">Cerca Utenti</span>
-              <span className="text-[10px] text-slate-400 font-mono">
-                {firestoreUsers.length} Registrati
-              </span>
+      {/* Pending Incoming Invites */}
+      {incomingInvites.length > 0 && (
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl divide-y divide-[#1E2026]">
+          <div className="px-5 py-3 text-xs font-semibold text-white">
+            Richieste di connessione ricevute ({incomingInvites.length})
+          </div>
+          {incomingInvites.map((inv) => (
+            <div
+              key={inv.id}
+              className="px-5 py-3 flex items-center justify-between gap-3 text-xs"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-white truncate">{inv.fromName}</p>
+                <p className="text-[#6B6E77] truncate">{inv.fromEmail}</p>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleRespondInvite(inv, 'accepted')}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold flex items-center gap-1 transition-colors"
+                >
+                  <Check className="w-3.5 h-3.5" /> Accetta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRespondInvite(inv, 'rejected')}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#141518] border border-[#262930] text-[#9A9DA6] hover:text-rose-400 transition-colors"
+                  aria-label="Rifiuta invito"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
+          ))}
+        </div>
+      )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: School Directory */}
+        <aside className="lg:col-span-4 bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+          <div className="p-4 border-b border-[#1E2026] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#FF6B2B]" />
+                <h3 className="font-display text-sm font-bold text-white">Rubrica utenti</h3>
+              </div>
+              <span className="text-xs text-[#6B6E77] tabular-nums">{filteredDirectory.length}</span>
+            </div>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+              <Search className="w-3.5 h-3.5 text-[#6B6E77] absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Cerca per nome o email..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                placeholder="Filtra per nome, scuola o QNT-..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full bg-[#050506] border border-[#222429] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
               />
             </div>
+          </div>
 
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {filteredUsers.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">
-                  Nessun altro utente trovato su Firestore.
-                </p>
-              ) : (
-                filteredUsers.map((u) => (
+          <div className="divide-y divide-[#1E2026] max-h-[520px] overflow-y-auto">
+            {loadingDirectory ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">Caricamento rubrica da Firestore...</p>
+            ) : filteredDirectory.length === 0 ? (
+              <p className="p-5 text-xs text-[#9A9DA6]">Nessun utente trovato in rubrica.</p>
+            ) : (
+              filteredDirectory.map((person) => {
+                const isSelected = selectedPeer?.uid === person.uid;
+                return (
                   <div
-                    key={u.uid}
-                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 flex items-center justify-between text-xs hover:border-cyan-500/40 transition-all"
+                    key={person.uid}
+                    className={`p-3.5 flex items-center justify-between gap-2 transition-colors ${
+                      isSelected ? 'bg-[#141518]' : 'hover:bg-[#141518]/60'
+                    }`}
                   >
                     <button
                       type="button"
-                      onClick={() => setSelectedProfileUser(u)}
-                      className="text-left flex-1 group min-w-0 pr-2"
+                      onClick={() => setSelectedPeer(toUserProfile(person))}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
                     >
-                      <p className="font-bold text-white group-hover:text-cyan-400 transition-colors flex items-center gap-1.5 truncate">
-                        {u.displayName}
-                        <Eye className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                      </p>
-                      <p className="text-[10px] text-slate-400 truncate">{u.email}</p>
+                      <div className="w-8 h-8 rounded-lg bg-[#050506] border border-[#222429] flex items-center justify-center text-xs font-bold text-[#FF6B2B] flex-shrink-0 overflow-hidden">
+                        {person.photoURL ? (
+                          <img
+                            src={person.photoURL}
+                            alt={person.displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          person.displayName.charAt(0).toUpperCase()
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">
+                          {person.displayName}
+                        </p>
+                        <p className="text-[11px] text-[#6B6E77] truncate">
+                          <span className="font-mono text-[#FF6B2B]">{person.userCode}</span> ·{' '}
+                          {person.schoolName}
+                        </p>
+                      </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setActiveChatUser(u)}
-                        className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold text-[10px]"
-                      >
-                        Chat
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSendInvite(u)}
-                        className="p-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white"
-                        title="Invia Invito"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-2">
-          {activeChatUser ? (
-            <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col justify-between h-[520px]">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-white font-bold text-xs">
-                    {activeChatUser.displayName.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-xs text-white">{activeChatUser.displayName}</h3>
-                    <p className="text-[10px] text-emerald-400 flex items-center gap-1 font-mono">
-                      <Lock className="w-3 h-3" /> Filtro Moderazione HITL
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toast({
-                        title: 'Chiamata Vocale non configurata',
-                        description:
-                          'Per le chiamate in tempo reale usa la sezione Aula Virtuale (Google Meet).',
-                        variant: 'info',
-                      })
-                    }
-                    className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
-                    title="Chiamata vocale"
-                  >
-                    <PhoneCall className="w-4 h-4 text-cyan-400" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toast({
-                        title: 'Videochiamata tramite Aula Virtuale',
-                        description:
-                          'Avvia una stanza Google Meet nella scheda Aula Virtuale per videochiamare.',
-                        variant: 'info',
-                      })
-                    }
-                    className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
-                    title="Videochiamata"
-                  >
-                    <Video className="w-4 h-4 text-purple-400" />
-                  </button>
-                </div>
-              </div>
-
-              {moderationNotice && (
-                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/50 text-[11px] text-amber-200 flex items-center gap-2 my-2">
-                  <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                  <span>{moderationNotice}</span>
-                </div>
-              )}
-
-              <div className="flex-1 overflow-y-auto space-y-3 py-3 pr-1">
-                {chatMessages.length === 0 ? (
-                  <div className="text-center my-auto py-12 space-y-2">
-                    <Lock className="w-8 h-8 text-cyan-400 mx-auto" />
-                    <p className="text-xs text-slate-400">
-                      I messaggi scambiati passano attraverso il filtro di moderazione HITL.
-                    </p>
-                  </div>
-                ) : (
-                  chatMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`p-3 rounded-2xl max-w-sm text-xs space-y-1 ${
-                        msg.senderUid === user.uid
-                          ? 'ml-auto bg-cyan-950/80 border border-cyan-800 text-cyan-100'
-                          : 'mr-auto bg-slate-950 border border-slate-800 text-slate-200'
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => setProfileModalTarget(toUserProfile(person))}
+                      className="p-1.5 rounded-md text-[#6B6E77] hover:text-[#FF6B2B] transition-colors flex-shrink-0"
+                      title="Vedi profilo pubblico"
                     >
-                      <p>{msg.text}</p>
-                      <p className="text-[9px] text-slate-500 font-mono text-right">
-                        {msg.timestamp}
-                      </p>
-                    </div>
-                  ))
-                )}
+                      <UserPlus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Right: Direct Moderated Chat */}
+        <section className="lg:col-span-8 bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col h-[580px]">
+          {!selectedPeer ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
+              <p className="font-display text-base font-bold text-white">
+                Seleziona un contatto dalla rubrica
+              </p>
+              <p className="text-xs text-[#9A9DA6] max-w-sm">
+                Scegli uno studente o un docente a sinistra per aprire la chat scolastica moderata
+                oppure usa la sezione Chat E2EE per conversazioni cifrate end-to-end.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="px-5 py-3.5 border-b border-[#1E2026] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-white truncate">
+                    {selectedPeer.displayName}
+                  </p>
+                  <p className="text-[11px] text-[#6B6E77] truncate">
+                    {selectedPeer.schoolName} · Codice{' '}
+                    <span className="font-mono text-[#FF6B2B]">{selectedPeer.userCode}</span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <button
+                    type="button"
+                    onClick={onOpenMeet}
+                    className="px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
+                  >
+                    <Video className="w-3.5 h-3.5 text-[#FF6B2B]" /> Meet
+                  </button>
+                </div>
               </div>
 
-              <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-slate-800">
+              <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                {messages.length === 0 ? (
+                  <p className="text-xs text-[#6B6E77] text-center py-12">
+                    Nessun messaggio scambiato ancora con {selectedPeer.displayName}.
+                  </p>
+                ) : (
+                  messages.map((msg) => {
+                    const isMine = msg.senderUid === user.uid;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                      >
+                        <div
+                          className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[80%] ${
+                            isMine
+                              ? 'bg-[#1A120E] border border-[#FF6B2B]/40 text-white'
+                              : 'bg-[#141518] border border-[#222429] text-[#E5E7EB]'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                        <span className="text-[10px] text-[#6B6E77] mt-1 tabular-nums">
+                          {msg.timestamp}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              <form
+                onSubmit={handleSendMessage}
+                className="p-3.5 border-t border-[#1E2026] flex items-center gap-2"
+              >
                 <input
                   type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder="Scrivi un messaggio sicuro..."
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={`Scrivi a ${selectedPeer.displayName}...`}
+                  className="flex-1 bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
                 />
                 <button
                   type="submit"
-                  disabled={isSending}
-                  className="p-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold transition-all disabled:opacity-50"
-                  aria-label="Invia messaggio"
+                  disabled={sending || !chatInput.trim()}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-40"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-3.5 h-3.5" /> Invia
                 </button>
               </form>
-            </div>
-          ) : (
-            <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 text-center py-24 space-y-3">
-              <MessageSquare className="w-12 h-12 text-slate-700 mx-auto" />
-              <h3 className="font-bold text-sm text-white">
-                Seleziona un utente per iniziare la chat
-              </h3>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Cerca un compagno o docente nell'elenco a sinistra per inviare messaggi con filtro
-                HITL.
-              </p>
-            </div>
+            </>
           )}
-        </div>
+        </section>
       </div>
 
-      {selectedProfileUser && (
+      {profileModalTarget && (
         <PublicProfileModal
-          targetUser={selectedProfileUser}
+          targetUser={profileModalTarget}
           currentUser={user}
-          onClose={() => setSelectedProfileUser(null)}
-          onStartChat={(target) => {
-            setActiveChatUser(target);
-            setSelectedProfileUser(null);
-          }}
-          onSendInvite={(target) => handleSendInvite(target)}
+          onClose={() => setProfileModalTarget(null)}
+          onStartChat={(target) => setSelectedPeer(target)}
+          onSendInvite={(target) => onSendInvite(target.uid, target.displayName)}
+          onStartCall={() => onOpenMeet()}
         />
       )}
     </div>

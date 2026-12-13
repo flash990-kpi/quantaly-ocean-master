@@ -1,301 +1,181 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  FileQuestion,
-  CheckCircle,
-  Volume2,
-  Award,
-  ArrowRight,
-  Send,
-  Download,
-} from 'lucide-react';
-import type { UserProfile } from '@/types';
+import React, { useState } from 'react';
+import { FileQuestion, ExternalLink, CheckCircle2, Plus } from 'lucide-react';
 import { formsService } from '@/lib/workspaceService';
 import { useToast } from '@/context/ToastContext';
+import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 interface FormsViewProps {
-  user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => void;
+  workspaceConnected: boolean;
+  isConnectingWorkspace: boolean;
+  onConnectWorkspace: () => Promise<boolean>;
 }
 
-interface FormQuestion {
-  id: number;
-  question: string;
-  options: string[];
-  correctOption: number;
+interface CreatedFormRecord {
+  formId: string;
+  title: string;
+  responderUri?: string;
+  createdAt: string;
 }
 
-const DEFAULT_FORM_QUESTIONS: FormQuestion[] = [
-  {
-    id: 1,
-    question: 'Qual è il principio alla base della legge di Ohm nei circuiti elettrici?',
-    options: ['V = I * R', 'P = V / I', 'F = m * a', 'E = m * c^2'],
-    correctOption: 0,
-  },
-  {
-    id: 2,
-    question: 'In Informatica, qual è la funzione principale del protocollo TCP/IP?',
-    options: [
-      'Generare la grafica 3D',
-      'Garantire il trasferimento affidabile dei pacchetti dati',
-      'Compilare i sorgenti C++',
-      'Gestire i font di sistema',
-    ],
-    correctOption: 1,
-  },
-];
-
-export default function FormsView({ onRewardTokens }: FormsViewProps) {
+export default function FormsView({
+  workspaceConnected,
+  isConnectingWorkspace,
+  onConnectWorkspace,
+}: FormsViewProps) {
   const { toast } = useToast();
-  const [formIdInput, setFormIdInput] = useState('');
-  const [isImporting, setIsImporting] = useState(false);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
-  const [submitted, setSubmitted] = useState(false);
-  const [score, setScore] = useState(0);
-  const [questions, setQuestions] = useState<FormQuestion[]>(DEFAULT_FORM_QUESTIONS);
+  const [title, setTitle] = useState('');
+  const [createdForms, setCreatedForms] = useState<CreatedFormRecord[]>([]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
-  const handleImportGoogleForm = async (e: React.FormEvent) => {
+  const requestCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formIdInput.trim()) return;
+    if (!title.trim()) return;
+    setConfirmOpen(true);
+  };
 
-    setIsImporting(true);
+  const handleConfirmCreate = async () => {
+    setCreating(true);
     try {
-      const res = await formsService.getForm(formIdInput.trim()).catch(() => null);
-      if (res?.items && Array.isArray(res.items)) {
-        const importedQs: FormQuestion[] = [];
-        res.items.forEach(
-          (
-            item: {
-              title?: string;
-              questionItem?: {
-                question?: { choiceQuestion?: { options?: Array<{ value: string }> } };
-              };
-            },
-            idx: number
-          ) => {
-            if (item.questionItem?.question) {
-              const qObj = item.questionItem.question;
-              const title = item.title || `Domanda ${idx + 1}`;
-              const choices = qObj.choiceQuestion?.options?.map((opt) => opt.value) || [
-                'Opzione 1',
-                'Opzione 2',
-                'Opzione 3',
-                'Opzione 4',
-              ];
-              importedQs.push({
-                id: idx + 1,
-                question: title,
-                options: choices,
-                correctOption: 0,
-              });
-            }
-          }
-        );
-
-        if (importedQs.length > 0) {
-          setQuestions(importedQs);
-          setCurrentQuestionIndex(0);
-          setSelectedAnswers({});
-          setSubmitted(false);
-          toast({
-            title: 'Google Form importato',
-            description: `Caricate ${importedQs.length} domande dal modulo.`,
-            variant: 'success',
-          });
-          return;
-        }
-      }
+      const cleanTitle = title.trim();
+      const res = await formsService.createForm(cleanTitle);
+      const record: CreatedFormRecord = {
+        formId: res.formId,
+        title: cleanTitle,
+        responderUri: res.responderUri || `https://docs.google.com/forms/d/${res.formId}/edit`,
+        createdAt: new Date().toLocaleTimeString('it-IT', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+      setCreatedForms((prev) => [record, ...prev]);
+      setTitle('');
       toast({
-        title: 'Importazione non riuscita',
-        description: 'Verifica ID modulo e accesso con Google Workspace.',
-        variant: 'warning',
+        title: 'Modulo creato su Google Forms',
+        description: `"${cleanTitle}" è stato generato nel tuo Google Drive.`,
+        variant: 'success',
       });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Errore creazione Google Form.';
+      toast({ title: 'Errore Google Moduli', description: msg, variant: 'error' });
     } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const handleSelectOption = (qIdx: number, oIdx: number) => {
-    setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }));
-  };
-
-  const handlePlayAudioQuestion = (text: string) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'it-IT';
-      utterance.rate = 0.85;
-      window.speechSynthesis.speak(utterance);
-    }
-  };
-
-  const handleSubmitForm = () => {
-    let correctCount = 0;
-    questions.forEach((q, idx) => {
-      if (selectedAnswers[idx] === q.correctOption) {
-        correctCount++;
-      }
-    });
-
-    const calculatedScore = Math.round((correctCount / questions.length) * 100);
-    setScore(calculatedScore);
-    setSubmitted(true);
-
-    if (calculatedScore > 0) {
-      onRewardTokens(calculatedScore, `Superamento Test Inclusivo (${calculatedScore}% Punteggio)`);
+      setCreating(false);
+      setConfirmOpen(false);
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-        <div>
-          <h2 className="text-xl font-black text-white flex items-center gap-2">
-            <FileQuestion className="w-5 h-5 text-cyan-400" /> Moduli di Valutazione & Autoverifica
-            Inclusiva
-          </h2>
-          <p className="text-xs text-slate-400">
-            Importazione Google Forms con adattamento touch-first BES/DSA e lettura vocale.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="pb-5 border-b border-[#1E2026]">
+        <h2 className="font-display text-2xl font-bold text-white">Google Moduli & Verifiche</h2>
+        <p className="text-sm text-[#9A9DA6] mt-1">
+          Crea questionari e verifiche reali sul tuo account Google Workspace pronti per essere
+          condivisi con gli studenti.
+        </p>
       </div>
 
-      <div className="max-w-3xl mx-auto space-y-6">
+      <WorkspaceConnectBanner
+        connected={workspaceConnected}
+        connecting={isConnectingWorkspace}
+        onConnect={onConnectWorkspace}
+        contextLabel="la creazione di moduli su Google Forms"
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
-          onSubmit={handleImportGoogleForm}
-          className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center gap-3"
+          onSubmit={requestCreate}
+          className="lg:col-span-5 bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4"
         >
-          <input
-            type="text"
-            placeholder="Inserisci ID Google Form (es. 1FAIpQLSc...)"
-            value={formIdInput}
-            onChange={(e) => setFormIdInput(e.target.value)}
-            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 w-full"
-          />
+          <div className="flex items-center gap-2 pb-3 border-b border-[#1E2026]">
+            <Plus className="w-4 h-4 text-[#FF6B2B]" />
+            <h3 className="font-display text-base font-bold text-white">
+              Nuova verifica Google Forms
+            </h3>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#CBD5E1]">Titolo del modulo</label>
+            <input
+              type="text"
+              required
+              disabled={!workspaceConnected}
+              placeholder="Es. Verifica di Fisica - Elettromagnetismo"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] disabled:opacity-50"
+            />
+          </div>
+
           <button
             type="submit"
-            disabled={isImporting}
-            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-cyan-500/20 disabled:opacity-50"
+            disabled={!workspaceConnected || !title.trim()}
+            className="w-full py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors disabled:opacity-50"
           >
-            <Download className="w-4 h-4" />
-            {isImporting ? 'Importazione...' : 'Importa Google Form'}
+            Crea su Google Moduli
           </button>
         </form>
 
-        {!submitted ? (
-          <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <span className="text-xs font-mono text-cyan-400">
-                Quesito {currentQuestionIndex + 1} di {questions.length}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => handlePlayAudioQuestion(questions[currentQuestionIndex].question)}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Volume2 className="w-4 h-4 text-cyan-400" /> Leggi con Sintesi Vocale
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <h3 className="text-lg font-bold text-white leading-relaxed tracking-wide">
-                {questions[currentQuestionIndex].question}
+        <section className="lg:col-span-7 bg-[#0D0E10] border border-[#222429] rounded-2xl">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileQuestion className="w-4 h-4 text-[#FF6B2B]" />
+              <h3 className="font-display text-base font-bold text-white">
+                Moduli creati in questa sessione
               </h3>
-
-              <div className="space-y-3 pt-2">
-                {questions[currentQuestionIndex].options.map((opt, oIdx) => {
-                  const isSelected = selectedAnswers[currentQuestionIndex] === oIdx;
-                  return (
-                    <button
-                      type="button"
-                      key={oIdx}
-                      onClick={() => handleSelectOption(currentQuestionIndex, oIdx)}
-                      className={`w-full p-4 rounded-2xl text-left border text-sm font-semibold transition-all flex items-center justify-between ${
-                        isSelected
-                          ? 'bg-cyan-950 border-cyan-500 text-cyan-200 shadow-md shadow-cyan-500/20'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                      }`}
-                    >
-                      <span>{opt}</span>
-                      {isSelected && <CheckCircle className="w-4 h-4 text-cyan-400" />}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
-
-            <div className="flex items-center justify-between pt-4 border-t border-slate-800">
-              <button
-                type="button"
-                disabled={currentQuestionIndex === 0}
-                onClick={() => setCurrentQuestionIndex((prev) => prev - 1)}
-                className="px-4 py-2 rounded-xl bg-slate-800 disabled:opacity-40 text-xs font-bold text-slate-300"
-              >
-                Precedente
-              </button>
-
-              {currentQuestionIndex < questions.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setCurrentQuestionIndex((prev) => prev + 1)}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 text-black font-extrabold text-xs flex items-center gap-1"
-                >
-                  Prossimo <ArrowRight className="w-4 h-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSubmitForm}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-500 text-black font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
-                >
-                  <Send className="w-4 h-4" /> Concludi & Verifica Risposte
-                </button>
-              )}
-            </div>
+            <span className="text-xs text-[#6B6E77] tabular-nums">{createdForms.length} moduli</span>
           </div>
-        ) : (
-          <div className="p-8 rounded-3xl bg-slate-900 border border-emerald-500/50 text-center space-y-4">
-            <Award className="w-16 h-16 text-emerald-400 mx-auto animate-bounce" />
-            <h3 className="text-2xl font-black text-white">Test Completato!</h3>
-            <p className="text-sm text-slate-300">
-              Punteggio ottenuto: <span className="font-bold text-emerald-400">{score} / 100</span>
-            </p>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              {score > 0 ? (
-                <>
-                  Sono stati accreditati <strong className="text-amber-400">+{score} $QNT</strong>{' '}
-                  nel tuo saldo!
-                </>
-              ) : (
-                'Riprova il test per migliorare il tuo punteggio e guadagnare token $QNT.'
-              )}
-            </p>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSubmitted(false);
-                setCurrentQuestionIndex(0);
-                setSelectedAnswers({});
-              }}
-              className="px-6 py-2.5 rounded-2xl bg-cyan-500 text-black font-extrabold text-xs"
-            >
-              Esegui un altro Test
-            </button>
+          <div className="divide-y divide-[#1E2026]">
+            {createdForms.length === 0 ? (
+              <p className="p-6 text-sm text-[#9A9DA6]">
+                Nessun modulo creato in questa sessione. Compila il titolo a sinistra per generarne
+                uno reale su Google Forms.
+              </p>
+            ) : (
+              createdForms.map((form) => (
+                <div
+                  key={form.formId}
+                  className="p-4 sm:px-5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                      <span className="truncate">{form.title}</span>
+                    </p>
+                    <p className="text-xs text-[#6B6E77] tabular-nums mt-0.5">
+                      ID {form.formId} · Creato alle {form.createdAt}
+                    </p>
+                  </div>
+
+                  <a
+                    href={`https://docs.google.com/forms/d/${form.formId}/edit`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors flex-shrink-0"
+                  >
+                    <span>Apri editor</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                  </a>
+                </div>
+              ))
+            )}
           </div>
-        )}
+        </section>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Creare un nuovo Google Form?"
+        description={`Verrà creato il modulo "${title.trim()}" direttamente nel tuo Google Drive.`}
+        confirmLabel="Crea modulo"
+        loading={creating}
+        onConfirm={handleConfirmCreate}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

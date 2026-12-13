@@ -3,8 +3,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   auth,
+  getCachedAccessToken,
+  signInWithGoogleWorkspace,
   signOut,
   setCachedAccessToken,
+  subscribeAccessToken,
   testFirestoreConnection,
 } from '@/lib/firebase';
 import {
@@ -13,8 +16,9 @@ import {
   requestNotificationPermission,
 } from '@/lib/notifications';
 import { APP_LOGO_PATH, INITIAL_MARKETPLACE_ITEMS } from '@/config/defaults';
-import { userService } from '@/services/userService';
 import { communityService } from '@/services/communityService';
+import { ledgerService } from '@/services/ledgerService';
+import { marketplaceService } from '@/services/marketplaceService';
 import { useToast } from '@/context/ToastContext';
 import type {
   AppTabId,
@@ -22,11 +26,10 @@ import type {
   NewMarketplaceItemInput,
   NotificationType,
   QuantalyNotification,
+  TokenTransaction,
   UserInvite,
   UserProfile,
 } from '@/types';
-
-const MARKETPLACE_STORAGE_KEY = 'quantaly_marketplace_catalog_v1';
 
 export function useQuantalyApp() {
   const { toast } = useToast();
@@ -35,12 +38,18 @@ export function useQuantalyApp() {
   const [marketplaceItems, setMarketplaceItems] = useState<MarketplaceItem[]>(
     INITIAL_MARKETPLACE_ITEMS
   );
+  const [purchasedItemIds, setPurchasedItemIds] = useState<string[]>([]);
+  const [transactions, setTransactions] = useState<TokenTransaction[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [notifications, setNotifications] = useState<QuantalyNotification[]>([]);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showIosPwaNotice, setShowIosPwaNotice] = useState(false);
+  const [workspaceConnected, setWorkspaceConnected] = useState<boolean>(
+    () => Boolean(getCachedAccessToken())
+  );
+  const [isConnectingWorkspace, setIsConnectingWorkspace] = useState(false);
 
-  // Boot side effects: PWA SW, iOS notice, Firestore connectivity check, persisted catalog
+  // Boot side effects: PWA SW, iOS notice, Firestore connectivity check, reactive Workspace token
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -56,18 +65,41 @@ export function useQuantalyApp() {
     void requestNotificationPermission();
     void testFirestoreConnection();
 
-    try {
-      const savedCatalog = localStorage.getItem(MARKETPLACE_STORAGE_KEY);
-      if (savedCatalog) {
-        const parsed = JSON.parse(savedCatalog) as MarketplaceItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMarketplaceItems(parsed);
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
+    const unsubToken = subscribeAccessToken((token) => {
+      setWorkspaceConnected(Boolean(token));
+    });
+    return () => unsubToken();
   }, []);
+
+  const currentUid = currentUser?.uid ?? null;
+  const currentIsDemo = currentUser?.isDemoUser;
+
+  // Subscribe to real Firestore Marketplace catalog, user purchases, and $QNT ledger
+  useEffect(() => {
+    if (!currentUid) {
+      setTransactions([]);
+      setPurchasedItemIds([]);
+      return;
+    }
+
+    const unsubCatalog = marketplaceService.subscribeCatalog(currentIsDemo, setMarketplaceItems);
+    const unsubPurchases = marketplaceService.subscribePurchasedIds(
+      currentUid,
+      currentIsDemo,
+      setPurchasedItemIds
+    );
+    const unsubLedger = ledgerService.subscribeTransactions(
+      currentUid,
+      currentIsDemo,
+      setTransactions
+    );
+
+    return () => {
+      unsubCatalog();
+      unsubPurchases();
+      unsubLedger();
+    };
+  }, [currentUid, currentIsDemo]);
 
   const addNotification = useCallback(
     (title: string, body: string, type: NotificationType) => {
@@ -86,23 +118,62 @@ export function useQuantalyApp() {
     []
   );
 
-  const handleRewardTokens = useCallback(
-    (amount: number, reason: string) => {
-      if (amount <= 0) return;
-      setCurrentUser((prev) => {
-        if (!prev) return prev;
-        const nextTokens = prev.qntTokens + amount;
-        void userService.updateTokens(prev.uid, nextTokens, prev.isDemoUser);
-        return { ...prev, qntTokens: nextTokens };
-      });
-      addNotification('Token $QNT Accreditati!', `+${amount} $QNT per: ${reason}`, 'reward');
+  const handleConnectWorkspace = useCallback(async (): Promise<boolean> => {
+    setIsConnectingWorkspace(true);
+    try {
+      const { accessToken } = await signInWithGoogleWorkspace();
+      if (accessToken) {
+        setWorkspaceConnected(true);
+        toast({
+          title: 'Google Workspace connesso',
+          description: 'Classroom, Calendar, Tasks, Meet e Drive sono sincronizzati.',
+          variant: 'success',
+        });
+        return true;
+      }
       toast({
-        title: `+${amount} $QNT Accreditati`,
+        title: 'Permessi incompleti',
+        description: 'Concedi l’accesso a Google Workspace nel popup per sincronizzare i dati.',
+        variant: 'warning',
+      });
+      return false;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Connessione Google Workspace annullata.';
+      toast({
+        title: 'Connessione non riuscita',
+        description: msg,
+        variant: 'error',
+      });
+      return false;
+    } finally {
+      setIsConnectingWorkspace(false);
+    }
+  }, [toast]);
+
+  const handleRewardTokens = useCallback(
+    async (amount: number, reason: string) => {
+      if (amount <= 0 || !currentUser) return;
+      const { newBalance, transaction } = await ledgerService.creditTokens({
+        uid: currentUser.uid,
+        currentBalance: currentUser.qntTokens,
+        amount,
+        reason,
+        isDemoUser: currentUser.isDemoUser,
+      });
+
+      setCurrentUser((prev) => (prev ? { ...prev, qntTokens: newBalance } : prev));
+      setTransactions((prev) =>
+        prev.some((t) => t.id === transaction.id) ? prev : [transaction, ...prev]
+      );
+
+      addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward');
+      toast({
+        title: `+${amount} $QNT accreditati`,
         description: reason,
         variant: 'success',
       });
     },
-    [addNotification, toast]
+    [currentUser, addNotification, toast]
   );
 
   const handleSendInvite = useCallback(
@@ -111,7 +182,7 @@ export function useQuantalyApp() {
       const created = await communityService.sendInvite(currentUser, targetUidOrEmail);
       setInvites((prev) => [...prev, created]);
       addNotification(
-        'Invito Inviato',
+        'Invito inviato',
         `Richiesta di connessione inviata a ${targetName}.`,
         'invite'
       );
@@ -125,51 +196,64 @@ export function useQuantalyApp() {
   );
 
   const handleBuyMarketplaceItem = useCallback(
-    (item: MarketplaceItem) => {
-      setCurrentUser((prev) => {
-        if (!prev) return prev;
-        if (prev.qntTokens < item.priceQnt) return prev;
-        const nextTokens = prev.qntTokens - item.priceQnt;
-        void userService.updateTokens(prev.uid, nextTokens, prev.isDemoUser);
-        return { ...prev, qntTokens: nextTokens };
-      });
-      addNotification(
-        'Acquisto Completato',
-        `Sbloccato "${item.title}" per ${item.priceQnt} $QNT.`,
-        'reward'
-      );
+    async (item: MarketplaceItem): Promise<boolean> => {
+      if (!currentUser) return false;
+      try {
+        const { newBalance, transaction } = await marketplaceService.purchaseItem({
+          buyer: currentUser,
+          item,
+        });
+        ledgerService.recordLocalTransaction(currentUser.uid, transaction);
+        setCurrentUser((prev) => (prev ? { ...prev, qntTokens: newBalance } : prev));
+        setPurchasedItemIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+        setTransactions((prev) =>
+          prev.some((t) => t.id === transaction.id) ? prev : [transaction, ...prev]
+        );
+        addNotification(
+          'Acquisto completato',
+          `Sbloccato "${item.title}" per ${item.priceQnt} $QNT.`,
+          'reward'
+        );
+        toast({
+          title: 'Risorsa sbloccata',
+          description: `Scalati ${item.priceQnt} $QNT dal tuo saldo.`,
+          variant: 'success',
+        });
+        return true;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Acquisto non riuscito.';
+        toast({
+          title: 'Transazione rifiutata',
+          description: msg,
+          variant: 'error',
+        });
+        return false;
+      }
     },
-    [addNotification]
+    [currentUser, addNotification, toast]
   );
 
   const handlePublishMarketplaceItem = useCallback(
-    (newItemData: NewMarketplaceItemInput) => {
-      if (!currentUser) return;
-      const newItem: MarketplaceItem = {
-        id: `mp-${Date.now()}`,
-        ...newItemData,
-        rating: 5.0,
-        reviewsCount: 1,
-        verifiedByPeer: true,
-      };
-      setMarketplaceItems((prev) => {
-        const next = [newItem, ...prev];
-        try {
-          // Persist metadata without oversized PDF blobs if quota is tight
-          const compact = next.map((item) => ({
-            ...item,
-            pdfDataUrl:
-              item.pdfDataUrl && item.pdfDataUrl.length < 150000 ? item.pdfDataUrl : undefined,
-          }));
-          localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(compact));
-        } catch {
-          // ignore quota error
-        }
-        return next;
-      });
-      handleRewardTokens(50, 'Pubblicazione Appunti Marketplace');
+    async (newItemData: NewMarketplaceItemInput): Promise<boolean> => {
+      if (!currentUser) return false;
+      try {
+        const created = await marketplaceService.publishItem(currentUser, newItemData);
+        setMarketplaceItems((prev) =>
+          prev.some((item) => item.id === created.id) ? prev : [created, ...prev]
+        );
+        await handleRewardTokens(50, `Pubblicazione appunti "${created.title}"`);
+        return true;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Pubblicazione non riuscita.';
+        toast({
+          title: 'Errore pubblicazione',
+          description: msg,
+          variant: 'error',
+        });
+        return false;
+      }
     },
-    [currentUser, handleRewardTokens]
+    [currentUser, handleRewardTokens, toast]
   );
 
   const handleMarkNotificationRead = useCallback((id: string) => {
@@ -183,6 +267,7 @@ export function useQuantalyApp() {
       // ignore if user was in demo mode
     }
     setCachedAccessToken(null);
+    setWorkspaceConnected(false);
     setCurrentUser(null);
     setActiveTab('dashboard');
     toast({
@@ -198,12 +283,17 @@ export function useQuantalyApp() {
     activeTab,
     setActiveTab,
     marketplaceItems,
+    purchasedItemIds,
+    transactions,
     invites,
     notifications,
     showSearchModal,
     setShowSearchModal,
     showIosPwaNotice,
     setShowIosPwaNotice,
+    workspaceConnected,
+    isConnectingWorkspace,
+    handleConnectWorkspace,
     handleRewardTokens,
     handleSendInvite,
     handleBuyMarketplaceItem,

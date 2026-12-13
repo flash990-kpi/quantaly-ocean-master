@@ -9,7 +9,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType } from '@/lib/firebase';
+import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
 import type { ChatMessage, UserInvite, UserProfile } from '@/types';
 
 export interface SendModeratedMessageResult {
@@ -86,15 +86,18 @@ export const communityService = {
 
     if (!isDemoUser) {
       try {
-        const ref = await addDoc(collection(db, 'chat_messages'), {
-          senderUid,
-          recipientUid,
-          text: data.message.text,
-          encryptedPayload: data.message.encryptedPayload,
-          status: data.status,
-          flaggedReason: data.flaggedReason || '',
-          timestamp: rawTimestamp,
-        });
+        const ref = await withFirestoreTimeout(
+          addDoc(collection(db, 'chat_messages'), {
+            senderUid,
+            recipientUid,
+            text: data.message.text,
+            encryptedPayload: data.message.encryptedPayload,
+            status: data.status,
+            flaggedReason: data.flaggedReason || '',
+            timestamp: rawTimestamp,
+          }),
+          2500
+        );
         docId = ref.id;
       } catch (error) {
         logFirestoreError(error, OperationType.CREATE, 'chat_messages');
@@ -134,7 +137,10 @@ export const communityService = {
     let inviteId = `inv-${Date.now()}`;
     if (!fromUser.isDemoUser) {
       try {
-        const docRef = await addDoc(collection(db, 'user_invites'), payload);
+        const docRef = await withFirestoreTimeout(
+          addDoc(collection(db, 'user_invites'), payload),
+          2500
+        );
         inviteId = docRef.id;
       } catch (error) {
         logFirestoreError(error, OperationType.CREATE, 'user_invites');
@@ -165,7 +171,10 @@ export const communityService = {
         limit(1)
       );
 
-      const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
+      const [snap1, snap2] = await withFirestoreTimeout(
+        Promise.all([getDocs(q1), getDocs(q2)]),
+        2500
+      );
 
       if (!snap1.empty) {
         return snap1.docs[0].data().status === 'accepted' ? 'accepted' : 'pending';

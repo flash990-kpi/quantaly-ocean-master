@@ -1,822 +1,674 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  ShoppingBag,
-  Star,
-  Download,
-  PlusCircle,
-  CheckCircle,
   Search,
-  ShieldCheck,
-  ExternalLink,
+  Coins,
+  Upload,
   FileText,
-  Lock,
-  BookOpen,
+  Download,
   Eye,
-  Trash2,
-  UploadCloud,
+  Lock,
+  CheckCircle2,
+  ArrowUpRight,
+  ArrowDownLeft,
   X,
 } from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
 import type {
   MarketplaceItem,
   MarketplaceItemType,
   NewMarketplaceItemInput,
+  TokenTransaction,
   UserProfile,
 } from '@/types';
-import { DEFAULT_SCHOOL_NAME } from '@/config/defaults';
-import { generateSamplePdfDataUrl, triggerPdfDownload } from '@/lib/pdf';
-import { userService } from '@/services/userService';
-import { useToast } from '@/context/ToastContext';
 
 interface MarketplaceViewProps {
-  items: MarketplaceItem[];
   user: UserProfile;
-  onBuyItem: (item: MarketplaceItem) => void;
-  onPublishItem: (newItem: NewMarketplaceItemInput) => void;
+  items: MarketplaceItem[];
+  purchasedIds: string[];
+  transactions: TokenTransaction[];
+  onBuy: (item: MarketplaceItem) => Promise<boolean>;
+  onPublish: (item: NewMarketplaceItemInput) => Promise<boolean>;
 }
 
-const UNLOCKED_STORAGE_KEY = 'quantaly_unlocked_materials';
-const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10MB
+const SUBJECTS = ['Tutte', 'Fisica', 'Matematica', 'Informatica', 'Storia', 'Chimica', 'Letteratura'];
 
 export default function MarketplaceView({
-  items,
   user,
-  onBuyItem,
-  onPublishItem,
+  items,
+  purchasedIds,
+  transactions,
+  onBuy,
+  onPublish,
 }: MarketplaceViewProps) {
   const { toast } = useToast();
-  const [activeSubTab, setActiveSubTab] = useState<'MARKETPLACE' | 'MY_MATERIALS'>('MARKETPLACE');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('ALL');
+  const [viewMode, setViewMode] = useState<'catalog' | 'library' | 'ledger'>('catalog');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSubject, setSelectedSubject] = useState('Tutte');
+  const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [viewingItem, setViewingItem] = useState<MarketplaceItem | null>(null);
+
+  // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
-  const [isPurchasing, setIsPurchasing] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('Fisica');
+  const [type, setType] = useState<MarketplaceItemType>('notes');
+  const [priceQnt, setPriceQnt] = useState(120);
+  const [description, setDescription] = useState('');
+  const [previewText, setPreviewText] = useState('');
+  const [pdfDataUrl, setPdfDataUrl] = useState<string | undefined>(undefined);
+  const [pdfFileName, setPdfFileName] = useState<string | undefined>(undefined);
+  const [pdfFileSize, setPdfFileSize] = useState<string | undefined>(undefined);
 
-  const [unlockedItemsMap, setUnlockedItemsMap] = useState<Record<string, MarketplaceItem>>({});
-  const [myStudyMaterials, setMyStudyMaterials] = useState<MarketplaceItem[]>([]);
-  const [viewingPdfItem, setViewingPdfItem] = useState<MarketplaceItem | null>(null);
+  const unlockedSet = useMemo(() => new Set(purchasedIds), [purchasedIds]);
 
-  // Publish form state
-  const [newTitle, setNewTitle] = useState('');
-  const [newSubject, setNewSubject] = useState('');
-  const [newPrice, setNewPrice] = useState(100);
-  const [newDescription, setNewDescription] = useState('');
-  const [newType, setNewType] = useState<MarketplaceItemType>('notes');
-  const [newDriveUrl, setNewDriveUrl] = useState('');
-  const [attachedPdf, setAttachedPdf] = useState<{
-    fileName: string;
-    fileSize: string;
-    pdfDataUrl: string;
-  } | null>(null);
+  const isOwnedOrUnlocked = (item: MarketplaceItem) =>
+    item.authorUid === user.uid || unlockedSet.has(item.id);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(UNLOCKED_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as MarketplaceItem[];
-        if (Array.isArray(parsed)) {
-          setMyStudyMaterials(parsed);
-          const map: Record<string, MarketplaceItem> = {};
-          parsed.forEach((item) => {
-            map[item.id] = item;
-          });
-          setUnlockedItemsMap(map);
-        }
-      }
-    } catch {
-      // ignore corrupted storage
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const ownedOrUnlocked = item.authorUid === user.uid || unlockedSet.has(item.id);
+      if (viewMode === 'library' && !ownedOrUnlocked) return false;
+      if (selectedSubject !== 'Tutte' && item.subject !== selectedSubject) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.subject.toLowerCase().includes(q) ||
+        item.author.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
+  }, [items, viewMode, selectedSubject, searchQuery, unlockedSet, user.uid]);
+
+  const totalEarned = useMemo(
+    () => transactions.filter((t) => t.type === 'credit').reduce((sum, t) => sum + t.amount, 0),
+    [transactions]
+  );
+
+  const totalSpent = useMemo(
+    () => transactions.filter((t) => t.type === 'debit').reduce((sum, t) => sum + t.amount, 0),
+    [transactions]
+  );
+
+  const handleBuyClick = async (item: MarketplaceItem) => {
+    if (isOwnedOrUnlocked(item)) {
+      setViewingItem(item);
+      return;
     }
-  }, []);
-
-  const persistUnlockedMaterials = (newList: MarketplaceItem[]) => {
-    setMyStudyMaterials(newList);
+    if (user.qntTokens < item.priceQnt) {
+      toast({
+        title: 'Saldo $QNT insufficiente',
+        description: `Ti servono ${item.priceQnt} $QNT. Guadagna punti nei Quantaly Awards o pubblicando appunti.`,
+        variant: 'warning',
+      });
+      return;
+    }
+    setBuyingId(item.id);
     try {
-      localStorage.setItem(UNLOCKED_STORAGE_KEY, JSON.stringify(newList));
-    } catch {
-      // Retry without large embedded blobs if localStorage quota is full
-      try {
-        const compact = newList.map((m) => ({
-          ...m,
-          pdfDataUrl: m.pdfDataUrl && m.pdfDataUrl.length < 150000 ? m.pdfDataUrl : undefined,
-        }));
-        localStorage.setItem(UNLOCKED_STORAGE_KEY, JSON.stringify(compact));
-      } catch {
-        // storage unavailable
+      const ok = await onBuy(item);
+      if (ok) {
+        setViewingItem(item);
       }
+    } finally {
+      setBuyingId(null);
     }
   };
 
-  const filteredItems = items.filter((item) => {
-    const query = searchTerm.toLowerCase();
-    const matchesSearch =
-      item.title.toLowerCase().includes(query) || item.subject.toLowerCase().includes(query);
-    const matchesType = selectedType === 'ALL' || item.type === selectedType;
-    return matchesSearch && matchesType;
-  });
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+    if (file.type !== 'application/pdf') {
       toast({
         title: 'Formato non valido',
-        description: 'Allega un file in formato PDF (.pdf).',
+        description: 'Carica un documento in formato PDF.',
         variant: 'warning',
       });
       return;
     }
-
-    if (file.size > MAX_PDF_BYTES) {
+    if (file.size > 5 * 1024 * 1024) {
       toast({
         title: 'File troppo grande',
-        description: 'La dimensione massima consentita per il PDF è 10 MB.',
+        description: 'Il limite massimo è 5 MB per documento PDF.',
         variant: 'warning',
       });
       return;
     }
-
-    const sizeMb = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    setPdfFileName(file.name);
+    setPdfFileSize(`${(file.size / 1024).toFixed(0)} KB`);
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result;
-      if (typeof dataUrl === 'string') {
-        setAttachedPdf({
-          fileName: file.name,
-          fileSize: sizeMb,
-          pdfDataUrl: dataUrl,
-        });
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPdfDataUrl(reader.result);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handlePurchaseAtomic = async (item: MarketplaceItem) => {
-    if (user.qntTokens < item.priceQnt) {
-      toast({
-        title: 'Saldo $QNT insufficiente',
-        description: `Hai ${user.qntTokens} $QNT, ma servono ${item.priceQnt} $QNT. Completa quiz o moduli per guadagnarne altri.`,
-        variant: 'warning',
-      });
-      return;
-    }
+  const handlePublishSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim()) return;
 
-    setIsPurchasing(item.id);
+    setPublishing(true);
     try {
-      const targetPdfDataUrl =
-        item.pdfDataUrl || generateSamplePdfDataUrl(item.title, item.subject, item.description);
-      const targetPdfName = item.pdfFileName || `${item.title.replace(/\s+/g, '_')}.pdf`;
-
-      const res = await fetch('/api/marketplace/buy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          buyerUid: user.uid,
-          sellerUid: item.authorUid || '',
-          itemId: item.id,
-          itemTitle: item.title,
-          priceQnt: item.priceQnt,
-          buyerCurrentTokens: user.qntTokens,
-          driveFileUrl: item.driveFileUrl || 'https://drive.google.com',
-          pdfFileName: targetPdfName,
-        }),
+      const ok = await onPublish({
+        title: title.trim(),
+        author: user.displayName,
+        authorUid: user.uid,
+        school: user.schoolName,
+        subject,
+        priceQnt: Math.max(10, Math.min(2000, Number(priceQnt) || 100)),
+        description: description.trim(),
+        type,
+        previewText:
+          previewText.trim() ||
+          `Sintesi completa di ${subject} verificata da ${user.displayName}.`,
+        pdfDataUrl,
+        pdfFileName,
+        pdfFileSize,
       });
 
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        onBuyItem(item);
-
-        const purchasedAtIso = data.purchasedAt || new Date().toISOString();
-        void userService.recordPurchase(
-          user.uid,
-          item.id,
-          {
-            itemTitle: item.title,
-            priceQnt: item.priceQnt,
-            driveFileUrl: data.driveFileUrl,
-            pdfFileName: targetPdfName,
-            purchasedAt: purchasedAtIso,
-          },
-          user.isDemoUser
-        );
-
-        const unlockedItem: MarketplaceItem = {
-          ...item,
-          pdfDataUrl: targetPdfDataUrl,
-          pdfFileName: targetPdfName,
-          pdfFileSize: item.pdfFileSize || '2.4 MB',
-          purchasedAt: new Date().toLocaleDateString('it-IT'),
-        };
-
-        setUnlockedItemsMap((prev) => ({
-          ...prev,
-          [item.id]: unlockedItem,
-        }));
-
-        const updatedMaterials = [
-          unlockedItem,
-          ...myStudyMaterials.filter((m) => m.id !== item.id),
-        ];
-        persistUnlockedMaterials(updatedMaterials);
-
-        toast({
-          title: 'PDF sbloccato con successo!',
-          description: `"${targetPdfName}" è stato inserito nei tuoi Materiali di Studio.`,
-          variant: 'success',
-        });
-      } else {
-        toast({
-          title: 'Transazione non riuscita',
-          description: data.error || "Impossibile completare l'acquisto.",
-          variant: 'error',
-        });
+      if (ok) {
+        setTitle('');
+        setDescription('');
+        setPreviewText('');
+        setPdfDataUrl(undefined);
+        setPdfFileName(undefined);
+        setPdfFileSize(undefined);
+        setShowPublishModal(false);
       }
-    } catch {
-      toast({
-        title: 'Errore di rete',
-        description: 'Impossibile contattare il server per la transazione.',
-        variant: 'error',
-      });
     } finally {
-      setIsPurchasing(null);
+      setPublishing(false);
     }
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newSubject.trim()) return;
-
-    const trimmedDriveUrl = newDriveUrl.trim();
-    if (trimmedDriveUrl && !/^https?:\/\//i.test(trimmedDriveUrl)) {
-      toast({
-        title: 'URL Google Drive non valido',
-        description: 'Inserisci un link che inizi con https:// oppure lascialo vuoto.',
-        variant: 'warning',
-      });
+  const handleDownloadResource = (item: MarketplaceItem) => {
+    if (item.pdfDataUrl) {
+      const link = document.createElement('a');
+      link.href = item.pdfDataUrl;
+      link.download = item.pdfFileName || `${item.title.replace(/\s+/g, '_')}.pdf`;
+      link.click();
       return;
     }
-
-    const generatedPdfData =
-      attachedPdf?.pdfDataUrl ||
-      generateSamplePdfDataUrl(newTitle.trim(), newSubject.trim(), newDescription.trim());
-    const pdfName = attachedPdf?.fileName || `${newTitle.trim().replace(/\s+/g, '_')}.pdf`;
-    const pdfSize = attachedPdf?.fileSize || '1.8 MB';
-
-    const newItem: NewMarketplaceItemInput = {
-      title: newTitle.trim(),
-      author: user.displayName || 'Tu (Autore)',
-      authorUid: user.uid,
-      school: user.schoolName || DEFAULT_SCHOOL_NAME,
-      subject: newSubject.trim(),
-      priceQnt: Number(newPrice),
-      description: newDescription.trim(),
-      type: newType,
-      previewText: `${newDescription.trim().slice(0, 120)}...`,
-      driveFileUrl: trimmedDriveUrl || 'https://drive.google.com',
-      pdfDataUrl: generatedPdfData,
-      pdfFileName: pdfName,
-      pdfFileSize: pdfSize,
-      purchasedAt: new Date().toLocaleDateString('it-IT'),
-    };
-
-    onPublishItem(newItem);
-
-    const publishedAsItem: MarketplaceItem = {
-      ...newItem,
-      id: `published-${Date.now()}`,
-      rating: 5.0,
-      reviewsCount: 1,
-      verifiedByPeer: true,
-    };
-
-    persistUnlockedMaterials([publishedAsItem, ...myStudyMaterials]);
-
-    setShowPublishModal(false);
-    setNewTitle('');
-    setNewSubject('');
-    setNewDescription('');
-    setNewDriveUrl('');
-    setAttachedPdf(null);
-
-    toast({
-      title: 'Materiale pubblicato!',
-      description: `"${pdfName}" è stato pubblicato sul Marketplace e aggiunto ai tuoi Materiali.`,
-      variant: 'success',
-    });
+    const textContent = `${item.title}\nAutore: ${item.author} (${item.school})\nMateria: ${item.subject}\n\n${item.description}\n\n---\n${item.previewText}`;
+    const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${item.title.replace(/\s+/g, '_')}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="max-w-6xl mx-auto py-8 px-4 space-y-6">
-      {/* Top Banner */}
-      <div className="glass-card p-6 rounded-3xl border border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4 bg-gradient-to-r from-cyan-950/30 via-purple-950/20 to-slate-900/80">
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#1E2026]">
         <div>
-          <span className="text-[11px] font-bold uppercase text-cyan-400 tracking-wider">
-            Economia Circolare Didattica
-          </span>
-          <h2 className="text-2xl font-bold text-white mt-1 flex flex-wrap items-center gap-2">
-            Learn-to-Earn Marketplace
-            <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-300 font-mono">
-              Sblocco PDF
-            </span>
+          <h2 className="font-display text-2xl font-bold text-white">
+            Marketplace & Economia $QNT
           </h2>
-          <p className="text-xs text-slate-300 mt-1 max-w-xl">
-            Acquista appunti e mappe concettuali con i tuoi token{' '}
-            <strong className="text-amber-400">$QNT</strong>. I file PDF sbloccati vengono aggiunti
-            ai tuoi <strong>Materiali di Studio</strong> per lettura e download.
+          <p className="text-sm text-[#9A9DA6] mt-1">
+            Scambia appunti scolastici verificati con transazioni atomiche e consulta il registro
+            completo dei tuoi punti $QNT.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowPublishModal(true)}
-          className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-black font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-cyan-500/20 whitespace-nowrap hover:scale-105 transition-all"
+          className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold flex items-center gap-2 transition-colors self-start md:self-auto"
         >
-          <PlusCircle className="w-4 h-4" />
-          <span>Vendi i Tuoi Appunti PDF (+50 $QNT)</span>
+          <Upload className="w-4 h-4" />
+          <span>Pubblica appunti (+50 $QNT)</span>
         </button>
+      </div>
+
+      {/* Points Ledger KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Saldo attuale</p>
+          <p className="font-display text-2xl font-bold text-[#FF6B2B] tabular-nums mt-1">
+            {user.qntTokens.toLocaleString('it-IT')} $QNT
+          </p>
+        </div>
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Crediti registrati</p>
+          <p className="font-display text-2xl font-bold text-emerald-400 tabular-nums mt-1">
+            +{totalEarned.toLocaleString('it-IT')} $QNT
+          </p>
+        </div>
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+          <p className="text-xs text-[#9A9DA6]">Risorse sbloccate · Spesi</p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            {purchasedIds.length}{' '}
+            <span className="text-sm font-medium text-[#9A9DA6]">
+              ({totalSpent.toLocaleString('it-IT')} $QNT)
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('MARKETPLACE')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-            activeSubTab === 'MARKETPLACE'
-              ? 'bg-cyan-500 text-black shadow-md shadow-cyan-500/30'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <ShoppingBag className="w-4 h-4" />
-          <span>Esplora Marketplace ({items.length})</span>
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1E2026]">
+        <div className="flex items-center gap-6">
+          {[
+            { id: 'catalog', label: `Catalogo (${items.length})` },
+            { id: 'library', label: `Sbloccati (${purchasedIds.length})` },
+            { id: 'ledger', label: `Registro Punti (${transactions.length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setViewMode(tab.id as 'catalog' | 'library' | 'ledger')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors tabular-nums ${
+                viewMode === tab.id
+                  ? 'border-[#FF6B2B] text-white'
+                  : 'border-transparent text-[#6B6E77] hover:text-[#CBD5E1]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('MY_MATERIALS')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all relative ${
-            activeSubTab === 'MY_MATERIALS'
-              ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>I Miei Materiali di Studio ({myStudyMaterials.length})</span>
-          {myStudyMaterials.length > 0 && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          )}
-        </button>
-      </div>
-
-      {/* VIEW 1: MARKETPLACE CATALOG */}
-      {activeSubTab === 'MARKETPLACE' && (
-        <>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+        {viewMode !== 'ledger' && (
+          <div className="flex items-center gap-2 pb-2 sm:pb-3">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#6B6E77] absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Cerca per materia o argomento..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cerca titolo o materia..."
+                className="bg-[#0D0E10] border border-[#222429] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B] w-52"
               />
             </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto no-scrollbar">
-              {['ALL', 'mindmap', 'notes', 'summary', 'cheat_sheet'].map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setSelectedType(type)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize border transition-all whitespace-nowrap ${
-                    selectedType === type
-                      ? 'bg-purple-950 text-purple-300 border-purple-500'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
-                  }`}
-                >
-                  {type === 'ALL' ? 'Tutti i Materiali' : type.replace('_', ' ')}
-                </button>
+            <select
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              className="bg-[#0D0E10] border border-[#222429] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF6B2B]"
+            >
+              {SUBJECTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
+        )}
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* View 1 & 2: Catalog / Unlocked Library */}
+      {viewMode !== 'ledger' ? (
+        filteredItems.length === 0 ? (
+          <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-10 text-center space-y-2">
+            <p className="text-sm font-medium text-white">Nessuna risorsa trovata</p>
+            <p className="text-xs text-[#9A9DA6]">
+              {viewMode === 'library'
+                ? 'Non hai ancora sbloccato risorse. Esplora il catalogo o pubblica i tuoi appunti.'
+                : 'Prova a cambiare filtro materia o pubblica un nuovo documento.'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredItems.map((item) => {
-              const unlockedItem = unlockedItemsMap[item.id];
+              const unlocked = isOwnedOrUnlocked(item);
+              const isBuying = buyingId === item.id;
+
               return (
-                <div
+                <article
                   key={item.id}
-                  className={`glass-card rounded-2xl border p-5 flex flex-col justify-between transition-all ${
-                    unlockedItem
-                      ? 'border-emerald-500/50 bg-emerald-950/10'
-                      : 'border-slate-800 hover:border-slate-700'
-                  }`}
+                  className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between space-y-4"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono text-cyan-300 capitalize flex items-center gap-1">
-                        <FileText className="w-3 h-3 text-cyan-400" />
-                        {item.type.replace('_', ' ')}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#6B6E77]">
+                      <span>
+                        {item.subject} · {item.author}
                       </span>
-                      <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
-                        <Star className="w-3.5 h-3.5 fill-amber-400" />
-                        <span>
-                          {item.rating || '5.0'} ({item.reviewsCount || 12})
-                        </span>
-                      </div>
+                      <span className="tabular-nums font-semibold text-[#FF6B2B]">
+                        {item.priceQnt} $QNT
+                      </span>
                     </div>
 
-                    <h3 className="text-sm font-bold text-white line-clamp-2">{item.title}</h3>
-                    <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                    <h3 className="font-display text-base font-bold text-white leading-snug">
+                      {item.title}
+                    </h3>
+
+                    <p className="text-xs text-[#9A9DA6] leading-relaxed line-clamp-3">
                       {item.description}
                     </p>
 
-                    <div
-                      className={`p-3 rounded-xl border text-[11px] font-mono flex items-center justify-between ${
-                        unlockedItem
-                          ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                          : 'bg-slate-950/80 border-slate-800 text-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {unlockedItem ? (
-                          <CheckCircle className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                        ) : (
-                          <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                        )}
-                        <span className="truncate">
-                          {unlockedItem
-                            ? 'PDF Sbloccato'
-                            : `PDF Protetto (${item.pdfFileSize || '2.4 MB'})`}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                      <span>
-                        Autore: <strong>{item.author}</strong>
-                      </span>
-                      <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                        <ShieldCheck className="w-3.5 h-3.5" /> Validato
-                      </span>
-                    </div>
+                    <p className="text-[11px] text-[#6B6E77] tabular-nums pt-1">
+                      {item.school}
+                      {item.pdfFileName ? ` · PDF ${item.pdfFileSize || ''}` : ''}
+                      {typeof item.salesCount === 'number' ? ` · ${item.salesCount} vendite` : ''}
+                    </p>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-800/80 mt-4 flex items-center justify-between">
-                    <div className="font-extrabold text-amber-300 text-sm flex items-center gap-1">
-                      <span>{item.priceQnt}</span>
-                      <span className="text-xs font-mono text-amber-400">$QNT</span>
-                    </div>
-
-                    {unlockedItem ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveSubTab('MY_MATERIALS');
-                          setViewingPdfItem(unlockedItem);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500 text-black font-extrabold text-xs flex items-center gap-1 hover:scale-105 transition-all shadow-md shadow-emerald-500/20"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> Leggi nei Miei Materiali
-                      </button>
+                  <div className="pt-3 border-t border-[#1E2026] flex items-center justify-between gap-2">
+                    {unlocked ? (
+                      <>
+                        <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {item.authorUid === user.uid ? 'Tuo contenuto' : 'Sbloccato'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setViewingItem(item)}
+                            className="px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#FF6B2B]" /> Apri
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadResource(item)}
+                            className="p-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-[#9A9DA6] hover:text-white transition-colors"
+                            title="Scarica file"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => handlePurchaseAtomic(item)}
-                        disabled={isPurchasing === item.id}
-                        className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs transition-all flex items-center gap-1 shadow-md shadow-cyan-500/20 disabled:opacity-50"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        {isPurchasing === item.id ? 'Sblocco PDF...' : 'Sblocca PDF'}
-                      </button>
+                      <>
+                        <span className="text-xs text-[#6B6E77] flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5" /> Anteprima bloccata
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleBuyClick(item)}
+                          disabled={isBuying}
+                          className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 tabular-nums"
+                        >
+                          <Coins className="w-3.5 h-3.5" />
+                          <span>{isBuying ? 'Acquisto...' : `Sblocca ${item.priceQnt}`}</span>
+                        </button>
+                      </>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
-        </>
-      )}
-
-      {/* VIEW 2: MY STUDY MATERIALS */}
-      {activeSubTab === 'MY_MATERIALS' && (
-        <div className="space-y-6 animate-in fade-in">
-          <div className="flex items-center justify-between bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
-            <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-purple-400" />
-                La Tua Libreria di Studio Personalizzata
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Tutti i file PDF sbloccati con $QNT o pubblicati da te sono disponibili qui per la
-                lettura e il download.
-              </p>
-            </div>
-            <span className="px-3 py-1 rounded-full bg-purple-950 text-purple-300 border border-purple-800 text-xs font-mono font-bold">
-              {myStudyMaterials.length} Documenti PDF
+        )
+      ) : (
+        /* View 3: Complete Points & Transactions Ledger */
+        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between">
+            <h3 className="font-display text-base font-bold text-white">
+              Movimenti & Transazioni $QNT
+            </h3>
+            <span className="text-xs text-[#6B6E77] tabular-nums">
+              {transactions.length} operazioni registrate
             </span>
           </div>
 
-          {myStudyMaterials.length === 0 ? (
-            <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-dashed border-slate-800 p-8 space-y-3">
-              <FileText className="w-12 h-12 text-slate-600 mx-auto" />
-              <h4 className="text-sm font-bold text-slate-300">
-                Nessun Materiale di Studio ancora presente
-              </h4>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Sblocca un documento PDF nel Marketplace con i tuoi token $QNT oppure carica un tuo
-                appunto per vederlo apparire immediatamente qui.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveSubTab('MARKETPLACE')}
-                className="mt-2 px-4 py-2 rounded-xl bg-cyan-500 text-black font-bold text-xs"
-              >
-                Esplora il Marketplace
-              </button>
-            </div>
+          {transactions.length === 0 ? (
+            <p className="p-8 text-sm text-[#9A9DA6] text-center">
+              Nessuna transazione registrata ancora. Acquista appunti, pubblica risorse o gioca ai
+              Quantaly Awards per vedere lo storico movimenti.
+            </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {myStudyMaterials.map((material) => (
-                <div
-                  key={material.id}
-                  className="glass-card rounded-2xl border border-purple-500/30 p-5 flex flex-col justify-between bg-gradient-to-b from-purple-950/10 to-slate-900/90 shadow-xl"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800 text-[10px] font-mono capitalize">
-                        {material.subject}
-                      </span>
-                      <span className="text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" /> Sbloccato
-                      </span>
-                    </div>
-
-                    <h4 className="text-sm font-bold text-white line-clamp-2">{material.title}</h4>
-                    <p className="text-xs text-slate-300 line-clamp-2">{material.description}</p>
-
-                    <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 font-mono text-[11px] text-slate-300 space-y-1">
-                      <div className="flex items-center justify-between text-slate-400 gap-2">
-                        <span>File PDF:</span>
-                        <strong className="text-cyan-300 truncate">
-                          {material.pdfFileName || 'Appunti_Quantaly.pdf'}
-                        </strong>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-500 text-[10px]">
-                        <span>Dimensione:</span>
-                        <span>{material.pdfFileSize || '2.4 MB'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-800 mt-4 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setViewingPdfItem(material)}
-                      className="flex-1 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition-all shadow-md shadow-purple-600/20"
-                    >
-                      <Eye className="w-3.5 h-3.5" /> Visualizza PDF
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerPdfDownload(material)}
-                      className="p-2 rounded-xl bg-slate-800 text-cyan-300 hover:bg-cyan-500 hover:text-black border border-slate-700 transition-all"
-                      title="Scarica PDF"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E2026] text-[#6B6E77]">
+                    <th className="py-3 px-5 font-medium">Tipo</th>
+                    <th className="py-3 px-4 font-medium">Descrizione</th>
+                    <th className="py-3 px-4 font-medium">Data</th>
+                    <th className="py-3 px-4 font-medium text-right">Importo</th>
+                    <th className="py-3 px-5 font-medium text-right">Saldo dopo</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1E2026]">
+                  {transactions.map((tx) => {
+                    const isCredit = tx.type === 'credit';
+                    return (
+                      <tr key={tx.id} className="hover:bg-[#141518]/60 transition-colors">
+                        <td className="py-3 px-5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-medium ${
+                              isCredit ? 'text-emerald-400' : 'text-rose-400'
+                            }`}
+                          >
+                            {isCredit ? (
+                              <ArrowDownLeft className="w-3.5 h-3.5" />
+                            ) : (
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            )}
+                            {isCredit ? 'Accredito' : 'Acquisto'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-white font-medium">
+                          {tx.reason}
+                          {tx.counterparty && (
+                            <span className="text-[#6B6E77] font-normal"> · {tx.counterparty}</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-[#9A9DA6] tabular-nums">
+                          {new Date(tx.timestamp).toLocaleString('it-IT', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td
+                          className={`py-3 px-4 text-right font-semibold tabular-nums ${
+                            isCredit ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {isCredit ? '+' : '-'}
+                          {tx.amount.toLocaleString('it-IT')} $QNT
+                        </td>
+                        <td className="py-3 px-5 text-right text-[#FF6B2B] font-semibold tabular-nums">
+                          {tx.balanceAfter.toLocaleString('it-IT')} $QNT
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
       )}
 
-      {/* MODAL 1: VIEW PDF */}
-      {viewingPdfItem && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in">
-          <div className="glass-card rounded-3xl border border-cyan-500/40 w-full max-w-4xl h-[90vh] flex flex-col bg-[#080c18] shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 flex-shrink-0">
-                  <FileText className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm text-white truncate">{viewingPdfItem.title}</h3>
-                  <p className="text-[10px] text-slate-400 font-mono truncate">
-                    {viewingPdfItem.pdfFileName || 'Appunti_Quantaly.pdf'} •{' '}
-                    {viewingPdfItem.subject}
-                  </p>
-                </div>
-              </div>
+      {/* Publish Resource Modal */}
+      {showPublishModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handlePublishSubmit}
+            className="bg-[#0D0E10] border border-[#222429] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#1E2026]">
+              <h3 className="font-display text-base font-bold text-white">
+                Pubblica nuovi appunti (+50 $QNT)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPublishModal(false)}
+                className="p-1 text-[#9A9DA6] hover:text-white"
+                aria-label="Chiudi"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => triggerPdfDownload(viewingPdfItem)}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 text-black font-extrabold text-xs flex items-center gap-1 shadow-md shadow-emerald-500/20"
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#CBD5E1]">Titolo risorsa</label>
+              <input
+                type="text"
+                required
+                placeholder="Es. Formulario Completo Elettromagnetismo"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#CBD5E1]">Materia</label>
+                <select
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="w-full bg-[#050506] border border-[#222429] rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
                 >
-                  <Download className="w-3.5 h-3.5" /> Scarica PDF
-                </button>
+                  {SUBJECTS.filter((s) => s !== 'Tutte').map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#CBD5E1]">Formato</label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as MarketplaceItemType)}
+                  className="w-full bg-[#050506] border border-[#222429] rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B2B]"
+                >
+                  <option value="notes">Appunti</option>
+                  <option value="summary">Riassunto</option>
+                  <option value="mindmap">Mappa</option>
+                  <option value="cheat_sheet">Formulario</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#CBD5E1]">Prezzo ($QNT)</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={2000}
+                  required
+                  value={priceQnt}
+                  onChange={(e) => setPriceQnt(Number(e.target.value))}
+                  className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-[#FF6B2B]"
+                />
+              </div>
+            </div>
 
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#CBD5E1]">Descrizione</label>
+              <textarea
+                rows={2}
+                required
+                placeholder="Argomenti trattati, livello scolastico, punti chiave..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B2B] resize-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#CBD5E1]">
+                Contenuto testuale o estratto
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Inserisci il testo completo degli appunti o le note di studio..."
+                value={previewText}
+                onChange={(e) => setPreviewText(e.target.value)}
+                className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B2B] resize-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#CBD5E1]">
+                Allega PDF (opzionale, max 5 MB)
+              </label>
+              <label className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#050506] border border-dashed border-[#222429] hover:border-[#FF6B2B] cursor-pointer text-xs text-[#9A9DA6] transition-colors">
+                <span className="flex items-center gap-2 truncate">
+                  <FileText className="w-4 h-4 text-[#FF6B2B]" />
+                  {pdfFileName ? `${pdfFileName} (${pdfFileSize})` : 'Seleziona un file PDF...'}
+                </span>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={handlePdfUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="pt-2 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowPublishModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#141518] border border-[#262930] text-xs font-medium text-[#CBD5E1]"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={publishing}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                {publishing ? 'Pubblicazione...' : 'Pubblica sul Marketplace'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Unlocked Resource Reader Modal */}
+      {viewingItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-white truncate">
+                  {viewingItem.title}
+                </h3>
+                <p className="text-xs text-[#9A9DA6]">
+                  {viewingItem.subject} · {viewingItem.author} · {viewingItem.school}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
-                  onClick={() => setViewingPdfItem(null)}
-                  className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white"
-                  aria-label="Chiudi anteprima PDF"
+                  onClick={() => handleDownloadResource(viewingItem)}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" /> Scarica
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingItem(null)}
+                  className="p-1.5 text-[#9A9DA6] hover:text-white"
+                  aria-label="Chiudi lettore"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-950 p-2 sm:p-4 overflow-hidden relative flex flex-col items-center justify-center">
-              {viewingPdfItem.pdfDataUrl ? (
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {viewingItem.pdfDataUrl ? (
                 <iframe
-                  src={viewingPdfItem.pdfDataUrl}
-                  title={viewingPdfItem.title}
-                  className="w-full h-full rounded-2xl border border-slate-800 bg-white"
+                  title={viewingItem.title}
+                  src={viewingItem.pdfDataUrl}
+                  className="w-full h-[520px] rounded-xl border border-[#222429] bg-[#050506]"
                 />
               ) : (
-                <div className="text-center space-y-3 p-6">
-                  <FileText className="w-12 h-12 text-cyan-400 mx-auto" />
-                  <p className="text-xs text-slate-300">
-                    Anteprima incorporata non disponibile. Puoi scaricare il PDF o aprirlo su Drive.
-                  </p>
-                  {viewingPdfItem.driveFileUrl &&
-                    /^https?:\/\//i.test(viewingPdfItem.driveFileUrl) && (
-                      <a
-                        href={viewingPdfItem.driveFileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 text-black font-bold text-xs"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> Apri su Google Drive
-                      </a>
-                    )}
+                <div className="space-y-3 text-sm text-[#E5E7EB] leading-relaxed whitespace-pre-wrap">
+                  <p className="text-[#9A9DA6]">{viewingItem.description}</p>
+                  <div className="pt-3 border-t border-[#1E2026]">{viewingItem.previewText}</div>
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: PUBLISH NEW APPUNTI */}
-      {showPublishModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card p-6 rounded-3xl border border-cyan-500/30 max-w-lg w-full space-y-4 animate-in fade-in bg-[#080c18] shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <UploadCloud className="w-5 h-5 text-cyan-400" />
-                <h3 className="font-bold text-base text-white">
-                  Pubblica Appunti PDF sul Marketplace
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPublishModal(false)}
-                className="text-slate-400 hover:text-white text-xs font-bold"
-              >
-                Chiudi ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-300 mb-1 font-semibold">Titolo Materiale</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="es. Mappa Sintetica Diodi e Transistor"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Materia</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Elettronica"
-                    value={newSubject}
-                    onChange={(e) => setNewSubject(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Prezzo ($QNT)</label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={1000}
-                    value={newPrice}
-                    onChange={(e) => setNewPrice(Number(e.target.value))}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-2">
-                <label className="block text-cyan-300 font-bold flex items-center justify-between">
-                  <span>Allega File PDF</span>
-                  <span className="text-[10px] text-cyan-400 font-mono">Max 10MB</span>
-                </label>
-
-                {attachedPdf ? (
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-emerald-500/50 text-emerald-300">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <CheckCircle className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate max-w-[200px]">
-                          {attachedPdf.fileName}
-                        </p>
-                        <p className="text-[10px] text-slate-400">{attachedPdf.fileSize}</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAttachedPdf(null)}
-                      className="p-1 text-slate-400 hover:text-red-400"
-                      aria-label="Rimuovi file"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-cyan-500/40 hover:border-cyan-400 rounded-xl cursor-pointer bg-slate-900/50 hover:bg-slate-900 transition-all text-center">
-                    <UploadCloud className="w-6 h-6 text-cyan-400 mb-1" />
-                    <span className="font-bold text-cyan-200">
-                      Clicca per Selezionare il File PDF
-                    </span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">
-                      Se vuoto, verrà generato un PDF di anteprima
-                    </span>
-                    <input
-                      type="file"
-                      accept=".pdf,application/pdf"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-300 mb-1 font-semibold">
-                  Link Google Drive (Opzionale)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://drive.google.com/file/d/..."
-                  value={newDriveUrl}
-                  onChange={(e) => setNewDriveUrl(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white placeholder-slate-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 mb-1 font-semibold">Tipo di Contenuto</label>
-                <select
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as MarketplaceItemType)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                >
-                  <option value="notes">Appunti Svolti</option>
-                  <option value="mindmap">Mappa Concettuale DSA</option>
-                  <option value="summary">Sintesi Capitolo</option>
-                  <option value="cheat_sheet">Formulario Rapido</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 mb-1 font-semibold">
-                  Descrizione Dettagliata
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Descrivi cosa troverà lo studente che acquista il PDF..."
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-white placeholder-slate-500"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 font-bold text-black text-xs shadow-lg shadow-cyan-500/20 hover:scale-[1.02] transition-all"
-              >
-                Pubblica PDF sul Marketplace
-              </button>
-            </form>
           </div>
         </div>
       )}

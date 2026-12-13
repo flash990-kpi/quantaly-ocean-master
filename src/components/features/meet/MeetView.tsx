@@ -1,449 +1,784 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Video,
-  MessageSquare,
-  Sparkles,
+  VideoOff,
+  Plus,
+  Copy,
+  Check,
+  Send,
+  PhoneOff,
   Mic,
   MicOff,
-  PhoneOff,
   FileText,
-  Send,
-  Key,
-  CheckCircle,
-  ArrowRight,
+  MessageSquare,
+  ExternalLink,
+  LogIn,
+  ShieldCheck,
+  Info,
+  Camera,
 } from 'lucide-react';
-import type { UserProfile } from '@/types';
-import { calendarService, chatService } from '@/lib/workspaceService';
+import { meetRoomService, normalizeRoomCode } from '@/services/meetService';
 import { aiService } from '@/services/aiService';
+import { useToast } from '@/context/ToastContext';
+import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
+import type { MeetRoom, MeetRoomMessage, UserProfile } from '@/types';
 
 interface MeetViewProps {
   user: UserProfile;
-  onRewardTokens: (amount: number, reason: string) => void;
+  workspaceConnected: boolean;
+  isConnectingWorkspace: boolean;
+  onConnectWorkspace: () => Promise<boolean>;
 }
 
-interface SpeechRecognitionInstance {
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<{ 0: { transcript: string } }>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
   continuous: boolean;
   interimResults: boolean;
-  lang: string;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onerror: ((event: unknown) => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
   start: () => void;
   stop: () => void;
 }
 
-type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
+export default function MeetView({
+  user,
+  workspaceConnected,
+  isConnectingWorkspace,
+  onConnectWorkspace,
+}: MeetViewProps) {
+  const { toast } = useToast();
+  const [activeRoom, setActiveRoom] = useState<MeetRoom | null>(null);
+  const [roomTitleInput, setRoomTitleInput] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [joiningRoom, setJoiningRoom] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
-export default function MeetView({ user }: MeetViewProps) {
-  const [meetingUrl, setMeetingUrl] = useState<string | null>(null);
-  const [inputMeetCode, setInputMeetCode] = useState('');
-  const [isCreatingMeet, setIsCreatingMeet] = useState(false);
-  const [showChatPanel, setShowChatPanel] = useState(true);
-  const [chatMessages, setChatMessages] = useState<
-    Array<{ sender: string; text: string; time: string }>
-  >([
-    {
-      sender: 'Sistema Quantaly',
-      text: 'Aula virtuale pronta. Puoi accedere con Google Meet e interagire nella chat di classe.',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
-  const [inputMessage, setInputMessage] = useState('');
+  // Local WebRTC camera/mic studio check (100% browser-native, zero third-party providers)
+  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const [previewActive, setPreviewActive] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [camEnabled, setCamEnabled] = useState(true);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
-  const [transcription, setTranscription] = useState<string[]>([]);
-  const [aiSummary, setAiSummary] = useState<string | null>(null);
-  const [isSummarizing, setIsSummarizing] = useState(false);
-  const [isMicActive, setIsMicActive] = useState(false);
+  // Live Chat Aula state
+  const [showChat, setShowChat] = useState(true);
+  const [messages, setMessages] = useState<MeetRoomMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  // Live transcription + AI lesson summary
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const [lessonSummary, setLessonSummary] = useState('');
+  const [summarizing, setSummarizing] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const win = window as Window & {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-    const RecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
-
-    if (RecognitionCtor) {
-      const recognition = new RecognitionCtor();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = 'it-IT';
-
-      recognition.onresult = (event) => {
-        let currentResult = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            currentResult += event.results[i][0].transcript;
-          }
-        }
-        if (currentResult.trim()) {
-          setTranscription((prev) => [...prev, `${user.displayName}: ${currentResult.trim()}`]);
-        }
-      };
-
-      recognition.onerror = (err) => {
-        console.warn('SpeechRecognition notice:', err);
-        setIsMicActive(false);
-      };
-
-      recognitionRef.current = recognition;
+  const stopLocalMedia = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
     }
+    if (videoPreviewRef.current) {
+      videoPreviewRef.current.srcObject = null;
+    }
+    setPreviewActive(false);
+  }, []);
 
-    return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore stop errors on unmount
-      }
-    };
-  }, [user.displayName]);
-
-  const generateValidMeetCode = () => {
-    const letters = 'abcdefghijklmnopqrstuvwxyz';
-    const randStr = (len: number) =>
-      Array.from({ length: len }, () => letters[Math.floor(Math.random() * letters.length)]).join(
-        ''
-      );
-    return `${randStr(3)}-${randStr(4)}-${randStr(3)}`;
-  };
-
-  const handleCreateMeet = async () => {
-    setIsCreatingMeet(true);
+  const startLocalMedia = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMediaError('Il browser non espone l’accesso a fotocamera o microfono.');
+      return;
+    }
+    setMediaError(null);
     try {
-      const res = await calendarService
-        .createEvent({
-          summary: `Aula Quantaly BES/DSA - ${user.displayName}`,
-          description:
-            'Sessione di apprendimento con trascrizione adattiva e bilanciamento cognitivo Quantaly.',
-          start: { dateTime: new Date().toISOString() },
-          end: { dateTime: new Date(Date.now() + 3600000).toISOString() },
-          conferenceData: {
-            createRequest: {
-              requestId: `req-${Date.now()}`,
-              conferenceSolutionKey: { type: 'hangoutsMeet' },
-            },
-          },
-        })
-        .catch(() => null);
-
-      const meetUri = res?.hangoutLink || res?.conferenceData?.entryPoints?.[0]?.uri;
-      setMeetingUrl(meetUri || `https://meet.google.com/${generateValidMeetCode()}`);
-    } finally {
-      setIsCreatingMeet(false);
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      mediaStreamRef.current = stream;
+      if (videoPreviewRef.current) {
+        videoPreviewRef.current.srcObject = stream;
+      }
+      setCamEnabled(true);
+      setMicEnabled(true);
+      setPreviewActive(true);
+    } catch {
+      setMediaError(
+        'Accesso a fotocamera/microfono negato o dispositivo occupato. Puoi comunque avviare Google Meet.'
+      );
+      setPreviewActive(false);
     }
+  }, []);
+
+  const toggleCam = () => {
+    const tracks = mediaStreamRef.current?.getVideoTracks() || [];
+    const next = !camEnabled;
+    tracks.forEach((t) => {
+      t.enabled = next;
+    });
+    setCamEnabled(next);
   };
 
-  const handleJoinByCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = inputMeetCode.trim();
-    if (!raw) return;
+  const toggleMic = () => {
+    const tracks = mediaStreamRef.current?.getAudioTracks() || [];
+    const next = !micEnabled;
+    tracks.forEach((t) => {
+      t.enabled = next;
+    });
+    setMicEnabled(next);
+  };
 
-    if (/^https?:\/\//i.test(raw)) {
-      setMeetingUrl(raw);
-      setInputMeetCode('');
+  // Subscribe to real-time Firestore Aula Chat whenever a room is active
+  useEffect(() => {
+    if (!activeRoom?.code) {
+      setMessages([]);
       return;
     }
 
-    let sanitizedCode = raw.toLowerCase().replace(/\s+/g, '-');
-    if (!sanitizedCode.includes('-') && sanitizedCode.length >= 9) {
-      sanitizedCode = `${sanitizedCode.slice(0, 3)}-${sanitizedCode.slice(3, 7)}-${sanitizedCode.slice(7)}`;
-    }
+    const unsub = meetRoomService.subscribeRoomMessages(
+      activeRoom.code,
+      user.isDemoUser,
+      (nextMessages) => {
+        setMessages(nextMessages);
+      }
+    );
 
-    setMeetingUrl(`https://meet.google.com/${encodeURIComponent(sanitizedCode)}`);
-    setInputMeetCode('');
+    return () => unsub();
+  }, [activeRoom?.code, user.isDemoUser]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      stopLocalMedia();
+    };
+  }, [stopLocalMedia]);
+
+  const handleCreateInstantRoom = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setCreatingRoom(true);
+    try {
+      const created = await meetRoomService.createSyncedRoom(user, roomTitleInput);
+      setActiveRoom(created);
+      setRoomTitleInput('');
+      toast({
+        title: created.syncedWithGoogleMeet
+          ? `Stanza Google Meet creata: ${created.code}`
+          : `Stanza Aula creata: ${created.code}`,
+        description: created.syncedWithGoogleMeet
+          ? 'Codice generato via Google Meet API v2 e sincronizzato con la Chat Aula.'
+          : 'Connetti Google Workspace per generare un codice ufficiale Google Meet API.',
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Impossibile avviare la stanza.';
+      toast({ title: 'Errore creazione stanza', description: msg, variant: 'error' });
+    } finally {
+      setCreatingRoom(false);
+    }
   };
 
-  const handleToggleMic = () => {
-    if (!isMicActive) {
-      setIsMicActive(true);
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.start();
-        } catch {
-          setIsMicActive(false);
-        }
-      } else {
-        setTranscription([
-          'Professore: Oggi spieghiamo la teoria della relatività ed il fattore di Lorentz.',
-          'Studente: Come si applica la dilatazione dei tempi nei sistemi in movimento?',
-          'Professore: Il tempo proprio è quello misurato nel sistema di riferimento in quiete.',
-        ]);
-      }
-    } else {
-      setIsMicActive(false);
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const handleSendMessage = async (e: React.FormEvent) => {
+  const handleJoinByCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = inputMessage.trim();
-    if (!trimmed) return;
+    const clean = normalizeRoomCode(joinCodeInput);
+    if (!clean) {
+      toast({
+        title: 'Codice mancante',
+        description: 'Inserisci il codice Google Meet condiviso dal docente.',
+        variant: 'warning',
+      });
+      return;
+    }
+    setJoiningRoom(true);
+    try {
+      const room = await meetRoomService.joinRoomByCode(user, clean);
+      setActiveRoom(room);
+      setJoinCodeInput('');
+      toast({
+        title: `Connesso all’aula ${room.code}`,
+        description: 'Chat Aula live attiva e collegamento diretto a Google Meet pronto.',
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Impossibile accedere alla stanza.';
+      toast({ title: 'Accesso stanza fallito', description: msg, variant: 'error' });
+    } finally {
+      setJoiningRoom(false);
+    }
+  };
 
-    setChatMessages((prev) => [
-      ...prev,
-      {
-        sender: user.displayName,
-        text: trimmed,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ]);
-    setInputMessage('');
+  const handleLeaveRoom = async () => {
+    if (activeRoom && activeRoom.hostUid === user.uid) {
+      await meetRoomService.endRoom(user, activeRoom.code);
+    }
+    recognitionRef.current?.stop();
+    stopLocalMedia();
+    setIsTranscribing(false);
+    setActiveRoom(null);
+    setMessages([]);
+    toast({
+      title: 'Sessione terminata',
+      description: 'Sei uscito dall’aula virtuale Google Meet.',
+      variant: 'info',
+    });
+  };
 
-    await chatService.sendMessage('spaces/qnt-global-space', trimmed).catch(() => null);
+  const handleCopyCode = async () => {
+    if (!activeRoom) return;
+    try {
+      await navigator.clipboard.writeText(activeRoom.code);
+      setCopiedCode(true);
+      toast({
+        title: 'Codice Google Meet copiato',
+        description: `Condividi ${activeRoom.code} con gli studenti per accedere insieme.`,
+        variant: 'success',
+      });
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      toast({
+        title: 'Copia manuale',
+        description: `Codice stanza: ${activeRoom.code}`,
+        variant: 'info',
+      });
+    }
+  };
+
+  const handleSendChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRoom || !chatInput.trim() || sendingChat) return;
+
+    setSendingChat(true);
+    try {
+      const res = await meetRoomService.sendRoomMessage(activeRoom.code, user, chatInput);
+      if (res.blocked) {
+        toast({
+          title: 'Messaggio bloccato dalla moderazione',
+          description: res.reason,
+          variant: 'warning',
+        });
+      } else {
+        setChatInput('');
+        if (res.message) {
+          const sentMsg = res.message;
+          setMessages((prev) =>
+            prev.some((m) => m.id === sentMsg.id) ? prev : [...prev, sentMsg]
+          );
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Errore invio messaggio.';
+      toast({ title: 'Errore chat', description: msg, variant: 'error' });
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
+  const toggleTranscription = () => {
+    if (isTranscribing) {
+      recognitionRef.current?.stop();
+      setIsTranscribing(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      toast({
+        title: 'Trascrizione non supportata',
+        description: 'Questo browser non supporta Web Speech API (usa Chrome o Edge).',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = 'it-IT';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const lastIdx = event.results.length - 1;
+      const chunk = event.results[lastIdx]?.[0]?.transcript;
+      if (chunk) {
+        setTranscript((prev) => `${prev ? `${prev} ` : ''}${chunk.trim()}`);
+      }
+    };
+    rec.onerror = () => setIsTranscribing(false);
+    rec.start();
+    recognitionRef.current = rec;
+    setIsTranscribing(true);
   };
 
   const handleGenerateSummary = async () => {
-    setIsSummarizing(true);
+    if (!transcript.trim()) {
+      toast({
+        title: 'Nessuna trascrizione disponibile',
+        description: 'Attiva prima la trascrizione live durante la lezione.',
+        variant: 'info',
+      });
+      return;
+    }
+    setSummarizing(true);
     try {
-      const summary = await aiService.summarizeLesson(transcription.join(' '));
-      setAiSummary(summary);
+      const summary = await aiService.summarizeLesson(transcript);
+      setLessonSummary(summary);
+    } catch {
+      toast({
+        title: 'Riassunto non disponibile',
+        description: 'Riprova tra qualche istante.',
+        variant: 'error',
+      });
     } finally {
-      setIsSummarizing(false);
+      setSummarizing(false);
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-        <div>
-          <h2 className="text-xl font-black text-white flex items-center gap-2">
-            <Video className="w-5 h-5 text-cyan-400" /> Sala Riunioni e Aula Virtuale Immersiva
-          </h2>
-          <p className="text-xs text-slate-400">
-            Integrazione Google Meet & Chat con trascrizione dal vivo e sintetizzatore AI
-            anti-affaticamento.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <WorkspaceConnectBanner
+        connected={workspaceConnected}
+        connecting={isConnectingWorkspace}
+        onConnect={onConnectWorkspace}
+        contextLabel="la creazione di stanze ufficiali Google Meet API v2"
+      />
 
-        <button
-          type="button"
-          onClick={() => void handleCreateMeet()}
-          disabled={isCreatingMeet}
-          className="px-4 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs transition-all shadow-lg shadow-cyan-500/20 flex items-center gap-2 disabled:opacity-50"
-        >
-          <Video className="w-4 h-4" />
-          {isCreatingMeet ? 'Avvio Stanza...' : 'Avvia Nuova Stanza Meet'}
-        </button>
-      </div>
-
-      <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <Key className="w-4 h-4 text-cyan-400" />
-          <div>
-            <h3 className="text-xs font-bold text-white">Partecipa con un Codice Riunione</h3>
-            <p className="text-[10px] text-slate-400">
-              Inserisci un codice o link (es. abc-defg-hij) per entrare direttamente.
+      {!activeRoom ? (
+        <div className="space-y-6">
+          <div className="pb-5 border-b border-[#1E2026]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
+              100% Ecosistema Google Workspace
+            </p>
+            <h2 className="font-display text-2xl font-bold text-white mt-1">
+              Aula Virtuale Google Meet
+            </h2>
+            <p className="text-sm text-[#9A9DA6] mt-1 max-w-2xl">
+              Genera un codice stanza ufficiale Google Meet in un secondo tramite Google Meet API v2
+              o Google Calendar, condividilo con la classe e usa la Chat Aula live integrata senza
+              provider esterni.
             </p>
           </div>
-        </div>
 
-        <form onSubmit={handleJoinByCode} className="flex gap-2 w-full sm:w-auto">
-          <input
-            type="text"
-            placeholder="Es. abc-defg-hij o CODICE"
-            value={inputMeetCode}
-            onChange={(e) => setInputMeetCode(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 w-full sm:w-56"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 whitespace-nowrap shadow-md shadow-purple-600/20"
-          >
-            <span>Valida & Entra</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </form>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 min-h-[340px] flex flex-col justify-between relative overflow-hidden">
-            <div className="flex items-center justify-between z-10">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-bold text-white">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                <span>Aula Immersiva Quantaly</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowChatPanel((prev) => !prev)}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 font-bold hover:text-white flex items-center gap-1.5"
-              >
-                <MessageSquare className="w-4 h-4 text-cyan-400" />
-                {showChatPanel ? 'Nascondi Chat' : 'Mostra Chat'}
-              </button>
-            </div>
-
-            <div className="my-8 text-center space-y-4 z-10">
-              {meetingUrl ? (
-                <div className="space-y-3">
-                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs font-mono font-bold">
-                    <CheckCircle className="w-4 h-4 text-emerald-400" />
-                    <span>Stanza Meet Pronta: {meetingUrl.split('/').pop()}</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                    <a
-                      href={meetingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-cyan-500 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/30 hover:scale-105 transition-all"
-                    >
-                      <Video className="w-4 h-4" />
-                      Entra Nella Stanza Meet ({meetingUrl.split('/').pop()})
-                    </a>
-
-                    <a
-                      href="https://meet.google.com/new"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-slate-800 text-slate-200 hover:text-white font-bold text-xs border border-slate-700 transition-all"
-                    >
-                      Apri Nuova Scheda Google Meet (/new)
-                    </a>
-                  </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Create Room Card */}
+            <form
+              onSubmit={handleCreateInstantRoom}
+              className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 flex flex-col justify-between space-y-5"
+            >
+              <div className="space-y-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#1A120E] border border-[#FF6B2B]/35 flex items-center justify-center text-[#FF6B2B]">
+                  <Plus className="w-5 h-5" />
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  <Video className="w-12 h-12 text-slate-700 mx-auto" />
-                  <p className="text-xs text-slate-400">
-                    Clicca su "Avvia Nuova Stanza Meet" oppure inserisci un codice in alto per
-                    collegare la riunione.
-                  </p>
-                  <a
-                    href="https://meet.google.com/new"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 text-cyan-400 hover:bg-slate-700 font-bold text-xs border border-slate-700"
-                  >
-                    Oppure Apri Google Meet Diretto (/new)
-                  </a>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-center gap-3 z-10 pt-4 border-t border-slate-800/80">
-              <button
-                type="button"
-                onClick={handleToggleMic}
-                className={`p-3 rounded-2xl border transition-all ${
-                  isMicActive
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-                title="Microfono Trascrizione Web Speech"
-              >
-                {isMicActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMeetingUrl(null)}
-                className="p-3 rounded-2xl bg-red-950/60 border border-red-500/50 text-red-400 hover:bg-red-900 transition-all"
-                title="Termina Sessione"
-              >
-                <PhoneOff className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="font-bold text-xs text-white flex items-center gap-2">
-                <FileText className="w-4 h-4 text-cyan-400" /> Trascrizione Web Speech & Sintesi AI
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleGenerateSummary()}
-                disabled={isSummarizing}
-                className="px-3 py-1.5 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/40 text-xs font-bold flex items-center gap-1 disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {isSummarizing ? 'Sintesi IA...' : 'Genera Sintesi AI'}
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
-              {transcription.length === 0 ? (
-                <p className="text-xs text-slate-500 italic text-center py-2">
-                  Attiva il microfono per la trascrizione in tempo reale con Web Speech API.
-                </p>
-              ) : (
-                transcription.map((line, idx) => (
-                  <p
-                    key={idx}
-                    className="text-xs text-slate-300 font-sans leading-relaxed bg-slate-950 p-2 rounded-xl border border-slate-800"
-                  >
-                    {line}
-                  </p>
-                ))
-              )}
-            </div>
-
-            {aiSummary && (
-              <div className="p-3 rounded-2xl bg-purple-950/40 border border-purple-500/40 space-y-1">
-                <span className="text-[10px] font-mono text-purple-400">Sintesi AI:</span>
-                <p className="text-xs text-purple-200 leading-relaxed whitespace-pre-wrap">
-                  {aiSummary}
+                <h3 className="font-display text-lg font-bold text-white pt-1">
+                  Crea nuova stanza Google Meet
+                </h3>
+                <p className="text-sm text-[#9A9DA6] leading-relaxed">
+                  Crea istantaneamente uno spazio ufficiale Google Meet, sincronizza il codice su
+                  Firestore per tutta la classe e apre la sala regia con Chat Aula e trascrizione.
                 </p>
               </div>
-            )}
-          </div>
-        </div>
 
-        {showChatPanel && (
-          <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col justify-between h-[520px]">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <span className="font-bold text-xs text-white flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-cyan-400" /> Chat Aula
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                Sessione Attiva
-              </span>
-            </div>
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#CBD5E1]">
+                    Titolo della lezione (opzionale)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={`Es. Lezione di Fisica — ${user.displayName}`}
+                    value={roomTitleInput}
+                    onChange={(e) => setRoomTitleInput(e.target.value)}
+                    className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                  />
+                </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3 py-3 pr-1">
-              {chatMessages.map((msg, i) => (
-                <div
-                  key={i}
-                  className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1"
+                <button
+                  type="submit"
+                  disabled={creatingRoom}
+                  className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[11px] text-cyan-300">{msg.sender}</span>
-                    <span className="text-[9px] text-slate-500">{msg.time}</span>
-                  </div>
-                  <p className="text-xs text-slate-200">{msg.text}</p>
-                </div>
-              ))}
-            </div>
+                  <Video className="w-4 h-4" />
+                  <span>
+                    {creatingRoom
+                      ? 'Creazione spazio Google Meet...'
+                      : 'Crea codice Google Meet e apri aula'}
+                  </span>
+                </button>
+              </div>
+            </form>
 
-            <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-slate-800">
-              <input
-                type="text"
-                value={inputMessage}
-                onChange={(e) => setInputMessage(e.target.value)}
-                placeholder="Scrivi un messaggio..."
-                className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
-              />
-              <button
-                type="submit"
-                className="p-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black transition-all font-bold"
-                aria-label="Invia messaggio"
-              >
-                <Send className="w-4 h-4" />
-              </button>
+            {/* Join by Code Card */}
+            <form
+              onSubmit={handleJoinByCode}
+              className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 flex flex-col justify-between space-y-5"
+            >
+              <div className="space-y-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#141518] border border-[#262930] flex items-center justify-center text-white">
+                  <LogIn className="w-5 h-5" />
+                </div>
+                <h3 className="font-display text-lg font-bold text-white pt-1">
+                  Partecipa con codice Google Meet
+                </h3>
+                <p className="text-sm text-[#9A9DA6] leading-relaxed">
+                  Inserisci il codice stanza condiviso dal docente (o incolla un link
+                  meet.google.com) per entrare nella sala regia sincronizzata con la Chat Aula.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#CBD5E1]">
+                    Codice Google Meet o URL
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Es. xhz-rewp-ugt"
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value)}
+                    className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={joiningRoom}
+                  className="w-full py-3 px-4 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4 text-[#FF6B2B]" />
+                  <span>{joiningRoom ? 'Connessione in corso...' : 'Entra nell’aula'}</span>
+                </button>
+              </div>
             </form>
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        /* Active Google Meet Control Stage + Local Pre-Call Studio + Real-Time Chat Aula */
+        <div className="space-y-4">
+          {/* Room Control Strip */}
+          <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-base font-bold text-white truncate">
+                {activeRoom.title}
+              </h2>
+              <p className="text-xs text-[#9A9DA6] mt-0.5">
+                Codice Google Meet:{' '}
+                <strong className="text-[#FF6B2B] font-mono font-semibold select-all">
+                  {activeRoom.code}
+                </strong>
+                {activeRoom.syncedWithGoogleMeet
+                  ? ' · Sincronizzato con Google Meet API'
+                  : ' · Spazio pronto su Google Meet'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void handleCopyCode()}
+                className="px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+              >
+                {copiedCode ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                )}
+                <span>{copiedCode ? 'Copiato' : 'Copia codice'}</span>
+              </button>
+
+              <a
+                href={activeRoom.meetUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Apri su Google Meet</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={toggleTranscription}
+                className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  isTranscribing
+                    ? 'bg-[#1A120E] border-[#FF6B2B] text-[#FF6B2B]'
+                    : 'bg-[#141518] border-[#262930] text-[#CBD5E1] hover:bg-[#1C1E24]'
+                }`}
+              >
+                {isTranscribing ? (
+                  <Mic className="w-3.5 h-3.5" />
+                ) : (
+                  <MicOff className="w-3.5 h-3.5" />
+                )}
+                <span>{isTranscribing ? 'Trascrizione attiva' : 'Trascrivi'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowChat((v) => !v)}
+                className="px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                <span>{showChat ? 'Nascondi Chat' : 'Mostra Chat'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleLeaveRoom()}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+                <span>Esci</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Pure Google Meet Stage + Local Camera/Mic Studio Check + Live Chat Aula */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <div
+              className={`${
+                showChat ? 'lg:col-span-8' : 'lg:col-span-12'
+              } bg-[#0D0E10] border border-[#222429] rounded-2xl overflow-hidden flex flex-col justify-between p-6 min-h-[540px] ambient-copper`}
+            >
+              {/* Top studio status */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
+                    Sala Regia Google Meet
+                  </p>
+                  <h3 className="font-display text-xl font-bold text-white mt-0.5">
+                    meet.google.com/{activeRoom.code}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => (previewActive ? stopLocalMedia() : void startLocalMedia())}
+                  className="px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                  <span>{previewActive ? 'Chiudi test camera' : 'Testa camera e microfono'}</span>
+                </button>
+              </div>
+
+              {/* Center video preview OR clean launch hub */}
+              <div className="my-5 flex-1 flex flex-col items-center justify-center rounded-2xl bg-[#050506] border border-[#1E2026] overflow-hidden relative min-h-[290px]">
+                {previewActive ? (
+                  <>
+                    <video
+                      ref={videoPreviewRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      className={`w-full h-full object-cover max-h-[340px] ${
+                        camEnabled ? 'opacity-100' : 'opacity-15'
+                      }`}
+                    />
+                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-[#0D0E10]/90 border border-[#262930] px-3 py-2 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={toggleMic}
+                        className={`p-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors ${
+                          micEnabled
+                            ? 'bg-[#141518] text-white'
+                            : 'bg-rose-600/20 text-rose-400 border border-rose-500/40'
+                        }`}
+                      >
+                        {micEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                        <span>{micEnabled ? 'Mic OK' : 'Muto'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleCam}
+                        className={`p-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors ${
+                          camEnabled
+                            ? 'bg-[#141518] text-white'
+                            : 'bg-rose-600/20 text-rose-400 border border-rose-500/40'
+                        }`}
+                      >
+                        {camEnabled ? (
+                          <Video className="w-4 h-4" />
+                        ) : (
+                          <VideoOff className="w-4 h-4" />
+                        )}
+                        <span>{camEnabled ? 'Video OK' : 'Spenta'}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center px-6 py-8 max-w-md space-y-4">
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1A120E] border border-[#FF6B2B]/35 flex items-center justify-center text-[#FF6B2B]">
+                      <Video className="w-6 h-6" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-base font-display font-bold text-white">
+                        Stanza ufficiale Google Meet pronta
+                      </p>
+                      <p className="text-xs text-[#9A9DA6] leading-relaxed">
+                        Condividi il codice{' '}
+                        <span className="font-mono text-white font-semibold">
+                          {activeRoom.code}
+                        </span>{' '}
+                        con studenti e docenti. Avvia la videochiamata nella finestra ufficiale
+                        Google Meet tenendo aperta qui la Chat Aula e la trascrizione AI.
+                      </p>
+                    </div>
+                    {mediaError && <p className="text-xs text-rose-400">{mediaError}</p>}
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <a
+                        href={activeRoom.meetUri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-5 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] font-semibold text-sm inline-flex items-center gap-2 transition-colors"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Avvia chiamata su Google Meet</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyCode()}
+                        className="px-4 py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-white font-medium text-sm inline-flex items-center gap-2 transition-colors"
+                      >
+                        {copiedCode ? (
+                          <Check className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-4 h-4 text-[#FF6B2B]" />
+                        )}
+                        <span>{copiedCode ? 'Codice copiato' : 'Copia codice invito'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Transparent Google Security Policy Explanation */}
+              <div className="flex items-start gap-2.5 bg-[#050506] border border-[#1E2026] rounded-xl px-4 py-3 text-xs text-[#9A9DA6] leading-relaxed">
+                <Info className="w-4 h-4 text-[#FF6B2B] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-white">Solo ecosistema Google:</strong> per sicurezza
+                  Google imposta l’intestazione <code className="text-[#CBD5E1]">X-Frame-Options: DENY</code>{' '}
+                  su <code className="text-[#CBD5E1]">meet.google.com</code>, impedendo a qualsiasi
+                  sito di incorporare Google Meet in un iframe. Quantaly genera lo spazio tramite
+                  Google Meet API ufficiale senza usare provider video esterni.
+                </p>
+              </div>
+            </div>
+
+            {showChat && (
+              <aside className="lg:col-span-4 bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col h-[540px] lg:h-auto lg:min-h-[540px]">
+                <div className="px-4 py-3.5 border-b border-[#1E2026] flex items-center justify-between">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-white">Chat Aula</h3>
+                    <p className="text-[11px] text-[#6B6E77]">
+                      Stanza {activeRoom.code} · Moderazione attiva
+                    </p>
+                  </div>
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                  {messages.length === 0 ? (
+                    <p className="text-xs text-[#6B6E77] text-center py-10">
+                      Nessun messaggio ancora. Scrivi qui per comunicare con tutta la classe in
+                      tempo reale durante la sessione Google Meet.
+                    </p>
+                  ) : (
+                    messages.map((msg) => {
+                      const isMine = msg.senderUid === user.uid;
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                        >
+                          <div className="flex items-center gap-2 mb-1 text-[11px] text-[#6B6E77]">
+                            <span className="font-medium text-[#9A9DA6]">
+                              {isMine ? 'Tu' : msg.senderName}
+                            </span>
+                            <span className="tabular-nums">{msg.timestamp}</span>
+                          </div>
+                          <div
+                            className={`px-3.5 py-2 rounded-xl text-xs leading-relaxed max-w-[88%] ${
+                              isMine
+                                ? 'bg-[#1A120E] border border-[#FF6B2B]/40 text-white'
+                                : 'bg-[#141518] border border-[#222429] text-[#E5E7EB]'
+                            }`}
+                          >
+                            {msg.text}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+
+                <form
+                  onSubmit={handleSendChat}
+                  className="p-3 border-t border-[#1E2026] flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Scrivi nella Chat Aula..."
+                    className="flex-1 bg-[#050506] border border-[#222429] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChat || !chatInput.trim()}
+                    className="p-2 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] transition-colors disabled:opacity-40"
+                    aria-label="Invia messaggio"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </aside>
+            )}
+          </div>
+
+          {/* Live Transcript & AI Lesson Summary Strip */}
+          {(transcript || lessonSummary) && (
+            <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#FF6B2B]" />
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Trascrizione e Sintesi Lezione
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateSummary()}
+                  disabled={summarizing}
+                  className="px-3 py-1.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#FF6B2B] transition-colors disabled:opacity-50"
+                >
+                  {summarizing ? 'Generazione sintesi...' : 'Genera riassunto'}
+                </button>
+              </div>
+              {transcript && (
+                <p className="text-xs text-[#CBD5E1] leading-relaxed whitespace-pre-wrap">
+                  {transcript}
+                </p>
+              )}
+              {lessonSummary && (
+                <div className="pt-3 border-t border-[#1E2026] text-xs text-[#E5E7EB] leading-relaxed whitespace-pre-wrap">
+                  {lessonSummary}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

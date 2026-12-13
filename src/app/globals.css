@@ -4,116 +4,180 @@
 
 @layer base {
   :root {
-    --background: 224 71% 4%;
-    --foreground: 210 40% 98%;
-
-    --card: 224 71% 6%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 224 71% 6%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 187 100% 50%;
-    --primary-foreground: 224 71% 4%;
-
-    --secondary: 263 90% 66%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20.2% 70%;
-
-    --accent: 160 84% 39%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217 33% 18%;
-    --input: 217 33% 18%;
-    --ring: 187 100% 50%;
-
+    --background: 0 0% 0%;
+    --foreground: 0 0% 100%;
+    --card: 220 10% 6%;
+    --card-foreground: 0 0% 100%;
+    --popover: 220 10% 6%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 240 10% 2%;
+    --secondary: 225 9% 9%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 225 8% 12%;
+    --muted-foreground: 225 6% 63%;
+    --accent: 18 100% 58%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 350 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 223 10% 15%;
+    --input: 223 10% 15%;
+    --ring: 18 100% 58%;
     --radius: 0.85rem;
-  }
-}
 
-@layer base {
+    /* Live BES/DSA Dynamic Typography Variables */
+    --bes-font-scale: 100%;
+    --bes-letter-spacing: 0em;
+    --bes-word-spacing: 0em;
+    --bes-line-height: 1.55;
+  }
+
   * {
-    @apply border-border;
+    @apply border-line;
   }
+
   body {
-    @apply bg-[#050710] text-slate-100 font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200 min-h-screen overflow-x-clip;
+    background-color: #000000;
+    color: #FFFFFF;
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display), var(--font-sans), sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
-/* Custom Glow & Glassmorphism Utilities */
-.glow-cyan {
-  box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.4), 0 0 10px -2px rgba(6, 182, 212, 0.2);
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.glow-violet {
-  box-shadow: 0 0 25px -5px rgba(139, 92, 246, 0.4), 0 0 10px -2px rgba(139, 92, 246, 0.2);
+/* Subtle warm obsidian-copper ambient lighting (LuxAlgo/Vela inspired palette) */
+.ambient-copper {
+  background-image: radial-gradient(
+    ellipse 60% 45% at 50% 0%,
+    rgba(255, 107, 43, 0.11) 0%,
+    rgba(255, 107, 43, 0.03) 45%,
+    transparent 75%
+  );
 }
 
-.glow-emerald {
-  box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.4), 0 0 10px -2px rgba(16, 185, 129, 0.2);
+/* =========================================================================
+   BES / DSA ACCESSIBILITY & NEURO-INCLUSION ENGINE
+   ========================================================================= */
+
+.bes-typography-scope {
+  font-size: var(--bes-font-scale, 100%);
+  letter-spacing: var(--bes-letter-spacing, 0em);
+  word-spacing: var(--bes-word-spacing, 0em);
+  line-height: var(--bes-line-height, 1.55);
 }
 
-.glow-border-cyan {
-  border-color: rgba(6, 182, 212, 0.6);
-  box-shadow: 0 0 15px rgba(6, 182, 212, 0.25);
+.bes-typography-scope p,
+.bes-typography-scope li,
+.bes-typography-scope span,
+.bes-typography-scope input,
+.bes-typography-scope textarea,
+.bes-typography-scope label {
+  letter-spacing: var(--bes-letter-spacing, 0em);
+  word-spacing: var(--bes-word-spacing, 0em);
 }
 
-.glass-card {
-  background: rgba(13, 17, 30, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.font-dyslexic,
+.font-dyslexic * {
+  font-family: 'OpenDyslexic', 'Comic Sans MS', 'Trebuchet MS', var(--font-lexend), sans-serif !important;
 }
 
-.glass-card-hover {
-  transition: all 0.25s ease-in-out;
+.font-lexend-mode,
+.font-lexend-mode * {
+  font-family: var(--font-lexend), system-ui, sans-serif !important;
 }
 
-.glass-card-hover:hover {
-  background: rgba(21, 28, 48, 0.85);
-  border-color: rgba(6, 182, 212, 0.4);
-  box-shadow: 0 10px 30px -10px rgba(6, 182, 212, 0.15);
-  transform: translateY(-2px);
+.font-atkinson-mode,
+.font-atkinson-mode * {
+  font-family: var(--font-atkinson), system-ui, sans-serif !important;
 }
 
-/* Accessibility Fonts & DSA Settings */
-.font-dyslexic {
-  font-family: 'OpenDyslexic', 'Comic Sans MS', sans-serif !important;
-  letter-spacing: 0.08em;
-  word-spacing: 0.18em;
-  line-height: 1.8;
-}
-
+/* Contrast & Chromatic Modes */
 .high-contrast-mode {
   background-color: #000000 !important;
-  color: #00ffcc !important;
+  color: #FFFFFF !important;
+}
+
+.high-contrast-mode [class*="bg-[#0D0E10]"],
+.high-contrast-mode [class*="bg-[#141518]"],
+.high-contrast-mode [class*="bg-[#050506]"] {
+  background-color: #000000 !important;
+  border-color: #FFFFFF !important;
+}
+
+.high-contrast-mode [class*="text-[#9A9DA6]"],
+.high-contrast-mode [class*="text-[#6B6E77]"] {
+  color: #F3F4F6 !important;
 }
 
 .sepia-mode {
-  background-color: #1a140e !important;
-  color: #f3e5ab !important;
+  background-color: #16110B !important;
+  color: #F5E8CE !important;
 }
 
-/* Pulse Glow Keyframes */
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.6; transform: scale(1); }
-  50% { opacity: 0.9; transform: scale(1.03); }
+.sepia-mode [class*="bg-[#0D0E10]"] {
+  background-color: #1F1810 !important;
+  border-color: #3D3020 !important;
 }
 
-.animate-pulse-glow {
-  animation: pulseGlow 4s infinite ease-in-out;
+.sepia-mode [class*="bg-[#050506]"],
+.sepia-mode [class*="bg-[#000000]"] {
+  background-color: #16110B !important;
 }
 
-/* Hide scrollbars for reels */
+.soft-cream-mode {
+  background-color: #151411 !important;
+  color: #EDE6D8 !important;
+}
+
+.soft-cream-mode [class*="bg-[#0D0E10]"] {
+  background-color: #1C1A16 !important;
+  border-color: #332F28 !important;
+}
+
+.monochrome-mode {
+  filter: grayscale(100%);
+}
+
+/* Enhanced Keyboard & Visual Focus Ring */
+.focus-highlight-mode *:focus-visible {
+  outline: 3px solid #FF6B2B !important;
+  outline-offset: 3px !important;
+  border-radius: 0.5rem;
+}
+
+/* Reduced Motion Override */
+.reduced-motion-mode *,
+.reduced-motion-mode *::before,
+.reduced-motion-mode *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

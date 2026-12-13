@@ -13,11 +13,16 @@ function QuantalyRootContent() {
     activeTab,
     setActiveTab,
     marketplaceItems,
+    purchasedItemIds,
+    transactions,
     notifications,
     showSearchModal,
     setShowSearchModal,
     showIosPwaNotice,
     setShowIosPwaNotice,
+    workspaceConnected,
+    isConnectingWorkspace,
+    handleConnectWorkspace,
     handleRewardTokens,
     handleSendInvite,
     handleBuyMarketplaceItem,
@@ -39,6 +44,11 @@ function QuantalyRootContent() {
       notifications={notifications}
       onMarkNotificationRead={handleMarkNotificationRead}
       marketplaceItems={marketplaceItems}
+      purchasedItemIds={purchasedItemIds}
+      transactions={transactions}
+      workspaceConnected={workspaceConnected}
+      isConnectingWorkspace={isConnectingWorkspace}
+      onConnectWorkspace={handleConnectWorkspace}
       onRewardTokens={handleRewardTokens}
       onBuyMarketplaceItem={handleBuyMarketplaceItem}
       onPublishMarketplaceItem={handlePublishMarketplaceItem}
