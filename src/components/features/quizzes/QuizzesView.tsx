@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { HelpCircle, Plus, Play, CheckCircle2, Coins, RotateCcw, X } from 'lucide-react';
 import { quizService } from '@/services/quizService';
+import { getSubjectAccent } from '@/lib/subjectColors';
 import { useToast } from '@/context/ToastContext';
 import type { QuizItem, QuizQuestion, UserProfile } from '@/types';
 
@@ -187,7 +188,7 @@ export default function QuizzesView({ user, onRewardTokens }: QuizzesViewProps) 
       </div>
 
       {activeQuiz ? (
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 max-w-3xl space-y-6">
+        <div className="q-card-elevated rounded-2xl p-6 max-w-3xl space-y-6">
           {finished ? (
             <div className="space-y-5">
               <div className="flex items-center justify-between pb-4 border-b border-[#1E2026]">
@@ -274,35 +275,52 @@ export default function QuizzesView({ user, onRewardTokens }: QuizzesViewProps) 
         <p className="text-sm text-[#9A9DA6]">Caricamento quiz da Firestore...</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {quizzes.map((quiz) => (
-            <article
-              key={quiz.id}
-              className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-[#6B6E77]">
-                  <span>
-                    {quiz.subject} · {quiz.author}
-                  </span>
-                  <span className="text-[#FF6B2B] font-semibold tabular-nums flex items-center gap-1">
-                    <Coins className="w-3.5 h-3.5" /> +{quiz.tokenReward}
-                  </span>
-                </div>
-                <h3 className="font-display text-base font-bold text-white">{quiz.title}</h3>
-                <p className="text-xs text-[#9A9DA6] tabular-nums">
-                  {quiz.questions.length} domande verificate
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => startQuiz(quiz)}
-                className="w-full py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+          {quizzes.map((quiz) => {
+            const accent = getSubjectAccent(quiz.subject);
+            const SubjectIcon = accent.Icon;
+            return (
+              <article
+                key={quiz.id}
+                className={`relative overflow-hidden q-card-elevated rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-colors ${accent.borderTintClass}`}
               >
-                <Play className="w-3.5 h-3.5 text-[#FF6B2B]" /> Avvia quiz
-              </button>
-            </article>
-          ))}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-80"
+                  style={{ backgroundImage: accent.glowGradient }}
+                />
+                <div className="relative z-10 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center flex-shrink-0 ${accent.iconBgClass}`}
+                      >
+                        <SubjectIcon className="w-4 h-4" />
+                      </span>
+                      <span className="text-xs truncate">
+                        <span className={`font-semibold ${accent.textClass}`}>{quiz.subject}</span>
+                        <span className="text-[#9A9DA6]"> · {quiz.author}</span>
+                      </span>
+                    </div>
+                    <span className="text-xs text-[#FF6B2B] font-semibold tabular-nums flex items-center gap-1 flex-shrink-0">
+                      <Coins className="w-3.5 h-3.5" /> +{quiz.tokenReward}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-bold text-[#F5F5F7]">{quiz.title}</h3>
+                  <p className="text-xs text-[#C7C7CC] tabular-nums">
+                    {quiz.questions.length} domande verificate
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => startQuiz(quiz)}
+                  className="relative z-10 w-full py-2.5 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5 text-[#FF6B2B]" /> Avvia quiz
+                </button>
+              </article>
+            );
+          })}
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { GlobalAuroraCanvas } from '@/components/ui/AuroraBackdrop';
 
 export const metadata: Metadata = {
   title: 'Quantaly | Piattaforma EdTech Adattiva & Google Workspace',
@@ -36,6 +37,8 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('quantaly_theme_appearance_v1');if(t==='daylight'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('daylight');document.documentElement.setAttribute('data-theme','daylight');}var a=localStorage.getItem('quantaly_aurora_prefs');if(a){var p=JSON.parse(a);if(p&&p.enabled!==false&&p.scope==='full-site'){document.documentElement.setAttribute('data-aurora-scope','full-site');}}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: {
@@ -43,11 +46,15 @@ export default function RootLayout({
 }) {
   return (
     <html lang="it" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
-        className="bg-[#000000] text-[#FFFFFF] font-sans antialiased min-h-screen overflow-x-clip"
+        className="font-sans antialiased min-h-screen overflow-x-clip relative"
         suppressHydrationWarning
       >
-        {children}
+        <GlobalAuroraCanvas />
+        <div className="relative z-10 min-h-screen">{children}</div>
       </body>
     </html>
   );

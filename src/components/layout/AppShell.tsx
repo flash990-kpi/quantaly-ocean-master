@@ -153,6 +153,7 @@ export default function AppShell({
 
   // Sync user's Aurora Borealis settings into live AuroraBackdrop components
   const auroraEnabled = neuro.auroraEnabled;
+  const auroraScope = neuro.auroraScope;
   const auroraPrimaryColor = neuro.auroraPrimaryColor;
   const auroraSecondaryColor = neuro.auroraSecondaryColor;
   const auroraScale = neuro.auroraScale;
@@ -163,6 +164,7 @@ export default function AppShell({
     saveLocalAuroraConfig(
       extractAuroraConfig({
         auroraEnabled,
+        auroraScope,
         auroraPrimaryColor,
         auroraSecondaryColor,
         auroraScale,
@@ -172,6 +174,7 @@ export default function AppShell({
     );
   }, [
     auroraEnabled,
+    auroraScope,
     auroraPrimaryColor,
     auroraSecondaryColor,
     auroraScale,
@@ -231,7 +234,7 @@ export default function AppShell({
   return (
     <div
       style={dynamicBesVars}
-      className={`min-h-screen bg-[#000000] text-white flex relative ${accessibilityClasses}`}
+      className={`q-shell-canvas min-h-screen bg-[#000000] text-[#F5F5F7] flex relative ${accessibilityClasses}`}
     >
       {/* WCAG 2.1 AA 2.4.1 / L. 4/2004 Keyboard Skip-Link */}
       <a

@@ -33,6 +33,10 @@ export type NeutralVisualProfileId =
   | 'focus-assist'
   | 'high-contrast';
 
+export type AuroraScope = 'cards' | 'full-site';
+
+export type ThemeAppearance = 'dark' | 'daylight';
+
 export interface NeuroSettings {
   /** Neutral technical UI preset identifier (no clinical diagnosis stored per Art. 9 GDPR & Art. 3 L. 170/2010) */
   visualProfileId?: NeutralVisualProfileId;
@@ -58,6 +62,7 @@ export interface NeuroSettings {
   aiFontName?: string;
   // Customizable calm Aurora Borealis controls
   auroraEnabled?: boolean;
+  auroraScope?: AuroraScope;
   auroraPreset?: AuroraPresetId;
   auroraPrimaryColor?: string;
   auroraSecondaryColor?: string;

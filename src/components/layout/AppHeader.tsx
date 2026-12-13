@@ -11,9 +11,14 @@ import {
   RefreshCw,
   CheckCircle2,
   Send,
+  Sun,
+  Moon,
+  Sparkles,
 } from 'lucide-react';
 import { getNavItem } from '@/config/navigation';
 import { APP_LOGO_PATH } from '@/config/defaults';
+import { useThemeAppearance } from '@/lib/theme';
+import { useAuroraConfig } from '@/components/ui/AuroraBackdrop';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -66,9 +71,12 @@ export default function AppHeader({
 }: AppHeaderProps) {
   const [showNotifs, setShowNotifs] = useState(false);
   const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>('default');
+  const { isDaylight, toggleTheme } = useThemeAppearance();
+  const { config: auroraConfig, toggleScope: toggleAuroraScope } = useAuroraConfig();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const currentNav = getNavItem(activeTab);
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const isFullSiteAurora = auroraConfig.enabled && auroraConfig.scope === 'full-site';
 
   useEffect(() => {
     setNotifPerm(getNotificationPermission());
@@ -101,7 +109,7 @@ export default function AppHeader({
   };
 
   return (
-    <header className="sticky top-0 z-20 min-h-[64px] bg-[#000000]/95 backdrop-blur-md border-b border-[#1E2026] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 pt-safe">
+    <header className="q-header-surface sticky top-0 z-20 min-h-[64px] bg-[#000000]/95 backdrop-blur-md border-b border-[#1E2026] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 pt-safe">
       {/* Left: Mobile Trigger + Active Section Title */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -152,6 +160,52 @@ export default function AppHeader({
           <Coins className="w-3.5 h-3.5 flex-shrink-0" />
           <span>{user.qntTokens.toLocaleString('it-IT')}</span>
           <span className="hidden xs:inline">$QNT</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={
+            isDaylight
+              ? 'Passa a Obsidian Dark (tema scuro)'
+              : 'Passa a Daylight / Carta (tema chiaro)'
+          }
+          aria-label={
+            isDaylight
+              ? 'Passa a tema scuro Obsidian Dark'
+              : 'Passa a tema chiaro Daylight Carta'
+          }
+          className="min-h-[38px] min-w-[38px] p-2 rounded-xl bg-[#0D0E10] hover:bg-[#141518] border border-[#222429] text-[#9A9DA6] hover:text-white flex items-center justify-center transition-colors"
+        >
+          {isDaylight ? (
+            <Moon className="w-4 h-4 text-[#FF6B2B]" />
+          ) : (
+            <Sun className="w-4 h-4 text-amber-400" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            toggleAuroraScope();
+          }}
+          title={
+            isFullSiteAurora
+              ? 'Aurora su tutto lo sfondo attiva · clicca per limitarla alle card'
+              : 'Estendi Aurora Boreale su tutto lo sfondo del sito'
+          }
+          aria-label={
+            isFullSiteAurora
+              ? 'Limita Aurora Boreale alle card'
+              : 'Estendi Aurora Boreale su tutto lo sfondo'
+          }
+          className={`hidden sm:flex min-h-[38px] min-w-[38px] p-2 rounded-xl border items-center justify-center transition-colors ${
+            isFullSiteAurora
+              ? 'bg-[#1A120E] border-[#FF6B2B]/50 text-[#FF6B2B]'
+              : 'bg-[#0D0E10] hover:bg-[#141518] border-[#222429] text-[#9A9DA6] hover:text-white'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
         </button>
 
         <button

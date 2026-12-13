@@ -92,7 +92,7 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
             <h1 className="font-display text-4xl sm:text-6xl lg:text-[68px] font-bold tracking-[-0.03em] leading-[1.04] text-[#F5F5F7] text-balance max-w-4xl mx-auto">
               Studia la metà del tempo. Capisci il doppio.
             </h1>
-            <p className="text-base sm:text-xl text-[#8E8E93] max-w-2xl mx-auto leading-relaxed text-balance">
+            <p className="text-base sm:text-xl text-[#C7C7CC] max-w-2xl mx-auto leading-relaxed text-balance">
               Trasforma i PDF scolastici in pagine chiare per i tuoi occhi, risolvi gli esercizi
               passo passo con Quantaly Tutor e resta connesso alla tua classe in uno spazio
               protetto, senza pubblicità.
@@ -128,27 +128,27 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#F5F5F7] tracking-tight text-balance">
               Ogni dispensa diventa finalmente leggibile.
             </h2>
-            <p className="text-sm sm:text-base text-[#8E8E93] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C7C7CC] leading-relaxed">
               Carica un PDF da Google Drive o dall’Archivio di Classe: Quantaly ri-impagina il
               testo con font ad alta leggibilità, sillabazione italiana alternata, righello
               di lettura e voce naturale. Nessuna etichetta clinica richiesta: solo comfort visivo
               per ogni studente.
             </p>
-            <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-[#CBD5E1]">
+            <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-[#D1D1D6]">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#FF6B2B]" /> Sillabazione italiana
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#FF6B2B]" /> Ascolto ad alta voce
+                <CheckCircle2 className="w-4 h-4 text-sky-400" /> Ascolto ad alta voce
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#FF6B2B]" /> Salvataggio offline
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Salvataggio offline
               </span>
             </div>
           </div>
 
           <div className="lg:col-span-7">
-            <div className="bg-[#0D0E10] border border-white/[0.08] rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="q-card-elevated rounded-3xl p-6 sm:p-8 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
                 <div className="inline-flex rounded-full bg-[#050506] p-1 border border-white/[0.08]">
                   <button
@@ -227,10 +227,10 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
       <section id="quantaly-tutor" className="py-16 sm:py-24 px-5 sm:px-8 border-t border-white/[0.06]">
         <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-6 order-2 lg:order-1">
-            <div className="bg-[#0D0E10] border border-white/[0.08] rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className="q-card-elevated rounded-3xl p-6 sm:p-8 space-y-5">
               <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
                 <span className="text-xs font-semibold text-[#F5F5F7] flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#FF6B2B]" /> Quantaly Tutor · Matematica
+                  <Sparkles className="w-4 h-4 text-emerald-400" /> Quantaly Tutor · Matematica
                 </span>
                 <span className="text-[11px] text-emerald-400 font-medium">
                   Calcolo verificato simbolicamente
@@ -277,7 +277,7 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#F5F5F7] tracking-tight text-balance">
               Non scrive il compito al posto tuo. Ti fa arrivare alla soluzione.
             </h2>
-            <p className="text-sm sm:text-base text-[#8E8E93] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C7C7CC] leading-relaxed">
               Scatta una foto al quaderno o incolla un problema: prima di partire, Quantaly rimuove
               automaticamente i dati GPS dalla foto e ti guida con domande brevi e mirate. In
               matematica ogni risultato viene verificato da un motore deterministico, mai tirato a
@@ -296,27 +296,31 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
         </div>
       </section>
 
-      {/* SECTION 4: MESSAGGI PROTETTI & QUANTALY AWARDS */}
+      {/* SECTION 4: MESSAGGI PROTETTI & QUANTALY AWARDS — Open editorial columns directly on canvas */}
       <section className="py-16 sm:py-24 px-5 sm:px-8 border-t border-white/[0.06]">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-[#0D0E10] border border-white/[0.08] rounded-3xl p-7 sm:p-9 space-y-4">
-            <Lock className="w-6 h-6 text-[#FF6B2B]" />
+        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12 md:divide-x md:divide-white/[0.08]">
+          <div className="space-y-4">
+            <span className="w-10 h-10 rounded-xl bg-sky-500/12 border border-sky-400/25 text-sky-400 inline-flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </span>
             <h3 className="font-display text-2xl font-bold text-[#F5F5F7] tracking-tight">
               Messaggi Protetti senza numero di telefono.
             </h3>
-            <p className="text-sm text-[#8E8E93] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C7C7CC] leading-relaxed">
               Ogni studente riceve un Codice Quantaly personale per chattare con i compagni di
               classe senza esporre il proprio cellulare. I messaggi sono cifrati sul dispositivo e
               le directory restano isolate per singolo istituto.
             </p>
           </div>
 
-          <div className="bg-[#0D0E10] border border-white/[0.08] rounded-3xl p-7 sm:p-9 space-y-4">
-            <Trophy className="w-6 h-6 text-[#FF6B2B]" />
+          <div className="md:pl-12 space-y-4">
+            <span className="w-10 h-10 rounded-xl bg-[#FF6B2B]/12 border border-[#FF6B2B]/30 text-[#FF6B2B] inline-flex items-center justify-center">
+              <Trophy className="w-5 h-5" />
+            </span>
             <h3 className="font-display text-2xl font-bold text-[#F5F5F7] tracking-tight">
               Quantaly Awards e Archivio di Classe.
             </h3>
-            <p className="text-sm text-[#8E8E93] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C7C7CC] leading-relaxed">
               Sfida i compagni in prove STEM cronometrate con punteggio certificato, raccogli
               Crediti QNT e scambia appunti verificati nell’Archivio di Classe, pronti per essere
               letti offline nella tua Libreria Privata.
@@ -437,7 +441,7 @@ export default function ObsidianLandingPage({ onStartAuth }: ObsidianLandingPage
               </div>
             </div>
 
-            <div className="bg-[#121316] border border-[#FF6B2B]/40 rounded-3xl p-7 sm:p-8 flex flex-col justify-between space-y-6">
+            <div className="q-card-elevated border-[#FF6B2B]/40 rounded-3xl p-7 sm:p-8 flex flex-col justify-between space-y-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-display text-xl font-bold text-[#F5F5F7]">

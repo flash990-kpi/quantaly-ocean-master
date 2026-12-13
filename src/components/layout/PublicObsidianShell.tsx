@@ -2,9 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Menu, X } from 'lucide-react';
+import { Menu, Moon, Sparkles, Sun, X } from 'lucide-react';
 import { APP_LOGO_PATH } from '@/config/defaults';
 import { legalService } from '@/services/legalService';
+import { useThemeAppearance } from '@/lib/theme';
+import { useAuroraConfig } from '@/components/ui/AuroraBackdrop';
 import CookieConsentBanner from '@/components/legal/CookieConsentBanner';
 
 interface PublicObsidianShellProps {
@@ -19,6 +21,9 @@ export default function PublicObsidianShell({
   onStartAuth,
 }: PublicObsidianShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { isDaylight, toggleTheme } = useThemeAppearance();
+  const { config: auroraConfig, toggleScope: toggleAuroraScope } = useAuroraConfig();
+  const isFullSiteAurora = auroraConfig.enabled && auroraConfig.scope === 'full-site';
 
   const navLinks = [
     { label: 'Lettura Chiara', href: '/#lettura-chiara', key: 'home' },
@@ -29,9 +34,9 @@ export default function PublicObsidianShell({
   ];
 
   return (
-    <div className="min-h-screen bg-[#000000] text-[#F5F5F7] flex flex-col">
+    <div className="q-shell-canvas min-h-screen bg-[#000000] text-[#F5F5F7] flex flex-col">
       {/* 3-Zone Sticky Obsidian Glass Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-black/75 backdrop-blur-xl">
+      <header className="q-header-surface sticky top-0 z-40 border-b border-white/[0.08] bg-black/75 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand Wordmark */}
           <Link
@@ -67,21 +72,63 @@ export default function PublicObsidianShell({
             })}
           </nav>
 
-          {/* Right: Auth Actions */}
-          <div className="hidden md:flex items-center gap-3 shrink-0">
+          {/* Right: Aurora & Theme Switchers + Auth Actions */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleAuroraScope}
+              title={
+                isFullSiteAurora
+                  ? 'Aurora attiva su tutto lo sfondo (clicca per solo card)'
+                  : 'Estendi Aurora Boreale su tutto lo sfondo del sito'
+              }
+              aria-label={
+                isFullSiteAurora
+                  ? 'Limita Aurora Boreale alle sole card'
+                  : 'Estendi Aurora Boreale su tutto lo sfondo'
+              }
+              className={`min-h-[40px] min-w-[40px] rounded-full border flex items-center justify-center transition-colors ${
+                isFullSiteAurora
+                  ? 'bg-[#FF6B2B]/15 border-[#FF6B2B]/50 text-[#FF6B2B]'
+                  : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-[#8E8E93] hover:text-[#F5F5F7]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                isDaylight
+                  ? 'Passa a Obsidian Dark (tema scuro)'
+                  : 'Passa a Daylight / Carta (tema chiaro)'
+              }
+              aria-label={
+                isDaylight
+                  ? 'Passa a tema scuro Obsidian Dark'
+                  : 'Passa a tema chiaro Daylight Carta'
+              }
+              className="min-h-[40px] min-w-[40px] rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] flex items-center justify-center transition-colors"
+            >
+              {isDaylight ? (
+                <Moon className="w-4 h-4 text-[#FF6B2B]" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-400" />
+              )}
+            </button>
             {onStartAuth ? (
               <>
                 <button
                   type="button"
                   onClick={() => onStartAuth('login')}
-                  className="min-h-[40px] px-4 py-2 text-sm font-medium text-[#CBD5E1] hover:text-white transition-colors"
+                  className="min-h-[40px] px-4 py-2 text-sm font-medium text-[#CBD5E1] hover:text-white transition-colors whitespace-nowrap"
                 >
                   Accedi
                 </button>
                 <button
                   type="button"
                   onClick={() => onStartAuth('register')}
-                  className="min-h-[40px] px-5 py-2 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors"
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors whitespace-nowrap"
                 >
                   Inizia gratis
                 </button>
@@ -90,13 +137,13 @@ export default function PublicObsidianShell({
               <>
                 <Link
                   href="/?auth=login"
-                  className="min-h-[40px] px-4 py-2 text-sm font-medium text-[#CBD5E1] hover:text-white transition-colors flex items-center"
+                  className="min-h-[40px] px-4 py-2 text-sm font-medium text-[#CBD5E1] hover:text-white transition-colors flex items-center whitespace-nowrap"
                 >
                   Accedi
                 </Link>
                 <Link
                   href="/?auth=register"
-                  className="min-h-[40px] px-5 py-2 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors flex items-center"
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-white hover:bg-[#E5E7EB] text-[#050506] text-sm font-semibold transition-colors flex items-center whitespace-nowrap"
                 >
                   Inizia gratis
                 </Link>
@@ -104,15 +151,49 @@ export default function PublicObsidianShell({
             )}
           </div>
 
-          {/* Mobile Menu Toggle */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label={mobileMenuOpen ? 'Chiudi menu' : 'Apri menu'}
-            className="md:hidden w-10 h-10 rounded-full bg-white/[0.06] flex items-center justify-center text-[#F5F5F7]"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          {/* Mobile Controls: Aurora + Theme Switcher + Menu Toggle */}
+          <div className="md:hidden flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleAuroraScope}
+              aria-label={
+                isFullSiteAurora
+                  ? 'Limita Aurora Boreale alle sole card'
+                  : 'Estendi Aurora Boreale su tutto lo sfondo'
+              }
+              className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+                isFullSiteAurora
+                  ? 'bg-[#FF6B2B]/15 border-[#FF6B2B]/50 text-[#FF6B2B]'
+                  : 'bg-white/[0.06] border-white/[0.1] text-[#8E8E93]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                isDaylight
+                  ? 'Passa a tema scuro Obsidian Dark'
+                  : 'Passa a tema chiaro Daylight Carta'
+              }
+              className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-[#F5F5F7]"
+            >
+              {isDaylight ? (
+                <Moon className="w-4 h-4 text-[#FF6B2B]" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-400" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Chiudi menu' : 'Apri menu'}
+              className="w-10 h-10 rounded-full bg-white/[0.06] flex items-center justify-center text-[#F5F5F7]"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Drawer */}

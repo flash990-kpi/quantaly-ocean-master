@@ -27,6 +27,7 @@ import { useToast } from '@/context/ToastContext';
 import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import { getSubjectAccent } from '@/lib/subjectColors';
 import type {
   AppTabId,
   UserProfile,
@@ -350,16 +351,16 @@ export default function DashboardView({
   return (
     <div className="space-y-6">
       {/* Header Welcome & Primary Actions */}
-      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="relative overflow-hidden q-card-elevated rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <AuroraBackdrop variant="header" />
         <div className="relative z-10 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FF6B2B]">
             Console Google Workspace
           </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F7] mt-1">
             Ciao, {user.displayName.split(' ')[0]}
           </h2>
-          <p className="text-sm text-[#9A9DA6] mt-1 break-words">
+          <p className="text-sm text-[#C7C7CC] mt-1 break-words">
             {user.schoolName} · Codice Quantaly{' '}
             <span className="font-mono text-[#FF6B2B] font-semibold">{user.userCode}</span>
           </p>
@@ -417,42 +418,44 @@ export default function DashboardView({
         </div>
       )}
 
-      {/* KPI Metric Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+      {/* Unboxed KPI Metric Strip — Data breathes directly on the canvas */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-[#1E2026] divide-y lg:divide-y-0 sm:divide-x divide-[#1E2026]">
+        <div className="py-4 sm:px-5 first:sm:pl-1">
           <p className="text-xs text-[#9A9DA6]">Corsi Classroom</p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F7] tabular-nums mt-1">
             {courses.length}
           </p>
         </div>
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+        <div className="py-4 px-3 sm:px-5">
           <p className="text-xs text-[#9A9DA6]">Eventi in agenda</p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F7] tabular-nums mt-1">
             {events.length}
           </p>
         </div>
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+        <div className="py-4 sm:px-5">
           <p className="text-xs text-[#9A9DA6]">Attività aperte</p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F7] tabular-nums mt-1">
             {openTasksCount}
           </p>
         </div>
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+        <div className="py-4 px-3 sm:px-5">
           <p className="text-xs text-[#9A9DA6]">Saldo disponibile</p>
-          <p className="font-display text-2xl font-bold text-[#FF6B2B] tabular-nums mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-bold text-[#FF6B2B] tabular-nums mt-1">
             {user.qntTokens.toLocaleString('it-IT')} $QNT
           </p>
         </div>
       </div>
 
-      {/* Main 3-Column Live Workspace Grid */}
+      {/* Main 3-Column Elevated Top-Lit Interactive Workspace Modules */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Column 1: Google Classroom */}
-        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+        <section className="q-card-elevated rounded-2xl flex flex-col overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <BookOpen className="w-4 h-4 text-[#FF6B2B]" />
-              <h3 className="font-display text-base font-bold text-white">Google Classroom</h3>
+              <span className="w-7 h-7 rounded-lg bg-[#FF6B2B]/12 border border-[#FF6B2B]/25 text-[#FF6B2B] flex items-center justify-center">
+                <BookOpen className="w-3.5 h-3.5" />
+              </span>
+              <h3 className="font-display text-base font-bold text-[#F5F5F7]">Google Classroom</h3>
             </div>
             {workspaceConnected && (
               <button
@@ -521,23 +524,32 @@ export default function DashboardView({
             ) : (
               courses.map((course) => {
                 const works = courseWorkMap[course.id] ?? [];
+                const accent = getSubjectAccent(`${course.name} ${course.section || ''}`);
+                const SubjectIcon = accent.Icon;
                 return (
                   <div
                     key={course.id}
                     className="p-4 space-y-2 hover:bg-[#141518]/60 transition-colors"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate">{course.name}</p>
-                        <p className="text-xs text-[#6B6E77] truncate mt-0.5">
-                          {[
-                            course.section,
-                            course.room,
-                            course.enrollmentCode ? `Codice ${course.enrollmentCode}` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || 'Corso attivo'}
-                        </p>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-lg border flex items-center justify-center flex-shrink-0 mt-0.5 ${accent.iconBgClass}`}
+                        >
+                          <SubjectIcon className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#F5F5F7] truncate">{course.name}</p>
+                          <p className="text-xs text-[#9A9DA6] truncate mt-0.5">
+                            {[
+                              course.section,
+                              course.room,
+                              course.enrollmentCode ? `Codice ${course.enrollmentCode}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'Corso attivo'}
+                          </p>
+                        </div>
                       </div>
                       {course.alternateLink && (
                         <a
@@ -577,11 +589,13 @@ export default function DashboardView({
         </section>
 
         {/* Column 2: Google Calendar */}
-        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+        <section className="q-card-elevated rounded-2xl flex flex-col overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <Calendar className="w-4 h-4 text-[#FF6B2B]" />
-              <h3 className="font-display text-base font-bold text-white">Google Calendar</h3>
+              <span className="w-7 h-7 rounded-lg bg-sky-500/12 border border-sky-400/25 text-sky-400 flex items-center justify-center">
+                <Calendar className="w-3.5 h-3.5" />
+              </span>
+              <h3 className="font-display text-base font-bold text-[#F5F5F7]">Google Calendar</h3>
             </div>
             {workspaceConnected && (
               <button
@@ -694,11 +708,13 @@ export default function DashboardView({
         </section>
 
         {/* Column 3: Google Tasks */}
-        <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl flex flex-col">
+        <section className="q-card-elevated rounded-2xl flex flex-col overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1E2026] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <CheckSquare className="w-4 h-4 text-[#FF6B2B]" />
-              <h3 className="font-display text-base font-bold text-white">Google Tasks</h3>
+              <span className="w-7 h-7 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-emerald-400 flex items-center justify-center">
+                <CheckSquare className="w-3.5 h-3.5" />
+              </span>
+              <h3 className="font-display text-base font-bold text-[#F5F5F7]">Google Tasks</h3>
             </div>
             {workspaceConnected && (
               <button

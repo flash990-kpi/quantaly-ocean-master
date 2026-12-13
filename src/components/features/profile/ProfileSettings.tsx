@@ -264,7 +264,7 @@ export default function ProfileSettings({
 
       {/* Metallic Dark Digital Pass: Codice Quantaly */}
       <div
-        className="relative overflow-hidden rounded-3xl p-6 border border-white/[0.12] flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
+        className="q-preserve-dark relative overflow-hidden rounded-3xl p-6 border border-white/[0.12] flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
         style={{
           background:
             'linear-gradient(135deg, #16181D 0%, #0A0B0D 52%, #1A1410 100%)',

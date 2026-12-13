@@ -10,16 +10,30 @@
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-lexend: 'Lexend', 'Plus Jakarta Sans', sans-serif;
     --font-atkinson: 'Atkinson Hyperlegible', 'Plus Jakarta Sans', sans-serif;
+
+    /* Semantic Quantaly Obsidian Dark tokens */
+    --q-canvas: #000000;
+    --q-canvas-subtle: #050506;
+    --q-surface: #0D0E10;
+    --q-surface-elevated: #121316;
+    --q-surface-raised: #141518;
+    --q-border: #222429;
+    --q-border-subtle: #1E2026;
+    --q-text-primary: #F5F5F7;
+    --q-text-body: #C7C7CC;
+    --q-text-muted: #9A9DA6;
+    --q-text-subtle: #787B85;
+
     --background: 0 0% 0%;
-    --foreground: 0 0% 100%;
+    --foreground: 240 14% 96%;
     --card: 220 10% 6%;
-    --card-foreground: 0 0% 100%;
+    --card-foreground: 240 14% 96%;
     --popover: 220 10% 6%;
-    --popover-foreground: 0 0% 100%;
+    --popover-foreground: 240 14% 96%;
     --primary: 0 0% 100%;
     --primary-foreground: 240 10% 2%;
     --secondary: 225 9% 9%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary-foreground: 240 14% 96%;
     --muted: 225 8% 12%;
     --muted-foreground: 225 6% 63%;
     --accent: 18 100% 58%;
@@ -44,24 +58,295 @@
     --aurora-intensity: 0.48;
   }
 
+  /* Daylight / Carta — Warm paper theme for sunlit classrooms, teachers & parents */
+  html.daylight {
+    --q-canvas: #FBFBFD;
+    --q-canvas-subtle: #F4F5F7;
+    --q-surface: #FFFFFF;
+    --q-surface-elevated: #FFFFFF;
+    --q-surface-raised: #F1F2F6;
+    --q-border: #E4E6EC;
+    --q-border-subtle: #ECEEF3;
+    --q-text-primary: #111318;
+    --q-text-body: #374151;
+    --q-text-muted: #5A6270;
+    --q-text-subtle: #6E7685;
+
+    --background: 240 33% 99%;
+    --foreground: 223 17% 8%;
+    --card: 0 0% 100%;
+    --card-foreground: 223 17% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 223 17% 8%;
+    --primary: 223 17% 8%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 228 20% 95%;
+    --secondary-foreground: 223 17% 8%;
+    --muted: 228 20% 95%;
+    --muted-foreground: 220 11% 42%;
+    --border: 225 18% 91%;
+    --input: 225 18% 91%;
+  }
+
   * {
-    @apply border-line;
+    border-color: var(--q-border);
   }
 
   body {
-    background-color: #000000;
-    color: #F5F5F7;
+    background-color: var(--q-canvas);
+    color: var(--q-text-body);
     font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: none;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display), var(--font-sans), sans-serif;
+    color: var(--q-text-primary);
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
+}
+
+/* =========================================================================
+   SURGICAL ELEVATION HIERARCHY: TOP-LIT INTERACTIVE MODULES VS OPEN CANVAS
+   ========================================================================= */
+
+.q-card-elevated {
+  background-color: #121316;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(255, 255, 255, 0.015) 42%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 36px -24px rgba(0, 0, 0, 0.85);
+}
+
+html.daylight .q-card-elevated {
+  background-color: #FFFFFF;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(250, 251, 253, 0.9) 100%
+  );
+  border: 1px solid #E4E6EC;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -18px rgba(15, 23, 42, 0.12);
+}
+
+/* Softened body text hierarchy for long-form readability in dark mode */
+.q-body-copy {
+  color: var(--q-text-body);
+}
+
+/* =========================================================================
+   FULL-SITE AMBIENT AURORA CANVAS TRANSPARENCY
+   When user enables Aurora on the whole site, open root canvases become
+   translucent so the aurora glides effortlessly across every page.
+   ========================================================================= */
+
+html[data-aurora-scope="full-site"] .q-shell-canvas {
+  background-color: transparent;
+}
+
+html[data-aurora-scope="full-site"] .q-header-surface {
+  background-color: rgba(0, 0, 0, 0.72);
+}
+
+html.daylight[data-aurora-scope="full-site"] .q-header-surface {
+  background-color: rgba(251, 251, 253, 0.80);
+}
+
+html.daylight .aurora-fullscreen-root {
+  opacity: 0.22 !important;
+}
+
+/* =========================================================================
+   DAYLIGHT / CARTA THEME SURFACE & TYPOGRAPHY MAPPING
+   Carefully scoped so colored CTAs (copper, emerald, rose) and .q-preserve-dark
+   elements retain high-contrast crisp white typography.
+   ========================================================================= */
+
+html.daylight body {
+  background-color: #FBFBFD;
+  color: #374151;
+}
+
+html.daylight .q-shell-canvas,
+html.daylight .bg-\[\#000000\],
+html.daylight .bg-\[\#000000\]\/95,
+html.daylight .bg-black\/75 {
+  background-color: #FBFBFD;
+}
+
+html.daylight header.bg-\[\#000000\]\/95,
+html.daylight header.bg-black\/75 {
+  background-color: rgba(251, 251, 253, 0.90);
+}
+
+html.daylight .bg-\[\#050506\],
+html.daylight .bg-\[\#050506\]\/95,
+html.daylight .bg-\[\#050506\]\/80,
+html.daylight .bg-\[\#050506\]\/60,
+html.daylight .bg-\[\#08090B\],
+html.daylight .bg-\[\#090A0C\] {
+  background-color: #F4F5F7;
+}
+
+html.daylight .bg-\[\#0D0E10\],
+html.daylight .bg-\[\#121316\] {
+  background-color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -16px rgba(15, 23, 42, 0.10);
+}
+
+html.daylight .bg-\[\#141518\],
+html.daylight .bg-\[\#16171A\],
+html.daylight .bg-\[\#1C1E24\] {
+  background-color: #F1F2F6;
+}
+
+html.daylight .bg-\[\#1A120E\],
+html.daylight .bg-\[\#241812\] {
+  background-color: #FFF3EC;
+}
+
+html.daylight .hover\:bg-\[\#141518\]:hover,
+html.daylight .hover\:bg-\[\#141518\]\/60:hover,
+html.daylight .hover\:bg-\[\#1C1E24\]:hover,
+html.daylight .hover\:bg-\[\#0D0E10\]:hover,
+html.daylight .hover\:bg-\[\#16171A\]:hover {
+  background-color: #ECEEF4;
+}
+
+html.daylight .bg-white\/\[0\.06\],
+html.daylight .bg-white\/\[0\.12\] {
+  background-color: rgba(17, 19, 24, 0.06);
+}
+
+/* Primary white-pill CTAs in dark mode become crisp Obsidian Ink buttons on warm paper */
+html.daylight button.bg-white:not(.q-keep-white),
+html.daylight a.bg-white:not(.q-keep-white) {
+  background-color: #111318;
+  color: #FFFFFF;
+}
+
+html.daylight button.bg-white:not(.q-keep-white):hover,
+html.daylight a.bg-white:not(.q-keep-white):hover {
+  background-color: #252832;
+}
+
+/* Borders & Dividers in Daylight / Carta */
+html.daylight .border-\[\#222429\],
+html.daylight .border-\[\#262930\],
+html.daylight .border-white\/\[0\.12\],
+html.daylight .border-white\/\[0\.1\] {
+  border-color: #E2E5EC;
+}
+
+html.daylight .border-\[\#1E2026\],
+html.daylight .border-white\/\[0\.08\],
+html.daylight .border-white\/\[0\.06\] {
+  border-color: #ECEEF3;
+}
+
+html.daylight .divide-\[\#1E2026\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #ECEEF3;
+}
+
+/* Text Tokens in Daylight / Carta (excluding solid accent buttons and .q-preserve-dark cards) */
+html.daylight .text-white:not(.bg-\[\#FF6B2B\]):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-rose-600):not(.bg-indigo-600):not(.bg-sky-600):not(.q-preserve-white),
+html.daylight .text-\[\#F5F5F7\] {
+  color: #111318;
+}
+
+html.daylight .bg-\[\#FF6B2B\] .text-white,
+html.daylight .bg-\[\#FF6B2B\],
+html.daylight .q-preserve-dark,
+html.daylight .q-preserve-dark .text-white,
+html.daylight .q-preserve-dark .text-\[\#F5F5F7\] {
+  color: #FFFFFF;
+}
+
+html.daylight .q-preserve-dark {
+  background-color: #121316;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.daylight .q-preserve-dark .text-\[\#9A9DA6\] {
+  color: #C7C7CC;
+}
+
+html.daylight .q-preserve-dark button.bg-white {
+  background-color: #FFFFFF;
+  color: #050506;
+}
+
+html.daylight .text-\[\#CBD5E1\],
+html.daylight .text-\[\#E5E7EB\],
+html.daylight .text-\[\#D1D1D6\],
+html.daylight .text-\[\#C7C7CC\] {
+  color: #374151;
+}
+
+html.daylight .text-\[\#9A9DA6\],
+html.daylight .text-\[\#8E8E93\] {
+  color: #5A6270;
+}
+
+html.daylight .text-\[\#6B6E77\] {
+  color: #6B7280;
+}
+
+html.daylight .hover\:text-white:hover,
+html.daylight .hover\:text-\[\#F5F5F7\]:hover {
+  color: #111318;
+}
+
+html.daylight input,
+html.daylight select,
+html.daylight textarea {
+  color: #111318;
+}
+
+html.daylight input::placeholder,
+html.daylight textarea::placeholder {
+  color: #8A92A0;
+}
+
+/* Ensure Daylight soft colored semantic accents keep >= 4.5:1 contrast on white cards */
+html.daylight .text-emerald-400 {
+  color: #059669;
+}
+
+html.daylight .text-sky-400 {
+  color: #0284C7;
+}
+
+html.daylight .text-amber-400 {
+  color: #D97706;
+}
+
+html.daylight .text-purple-400 {
+  color: #7C3AED;
+}
+
+html.daylight .text-rose-400 {
+  color: #E11D48;
+}
+
+html.daylight .text-teal-400 {
+  color: #0D9488;
+}
+
+html.daylight .text-\[\#FF9E6D\] {
+  color: #D94E14;
 }
 
 .tabular-nums {
@@ -88,7 +373,7 @@
 }
 
 /* =========================================================================
-   CALM LOCALIZED AURORA BOREALIS ANIMATIONS (GPU-COMPOSITED)
+   CALM LOCALIZED & FULL-SITE AURORA BOREALIS ANIMATIONS (GPU-COMPOSITED)
    ========================================================================= */
 
 @keyframes quantaly-aurora-drift-a {

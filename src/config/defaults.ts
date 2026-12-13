@@ -77,6 +77,7 @@ export const DEFAULT_NEURO_SETTINGS: NeuroSettings = {
   focusHighlight: false,
   aiFontName: 'Standard Chiaro',
   auroraEnabled: true,
+  auroraScope: 'cards',
   auroraPreset: 'obsidian-copper',
   auroraPrimaryColor: '#FF6B2B',
   auroraSecondaryColor: '#38BDF8',

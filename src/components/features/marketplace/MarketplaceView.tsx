@@ -23,6 +23,7 @@ import { useToast } from '@/context/ToastContext';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
 import BesPdfReaderModal from '@/components/features/marketplace/BesPdfReaderModal';
 import { marketplaceService } from '@/services/marketplaceService';
+import { getSubjectAccent } from '@/lib/subjectColors';
 import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
 import type {
   MarketplaceItem,
@@ -550,13 +551,13 @@ export default function MarketplaceView({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="relative overflow-hidden bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="relative overflow-hidden q-card-elevated rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <AuroraBackdrop variant="header" />
         <div className="relative z-10 min-w-0">
-          <h2 className="font-display text-2xl font-bold text-white">
-            Marketplace, Vault BES/DSA & Economia $QNT
+          <h2 className="font-display text-2xl font-bold text-[#F5F5F7]">
+            Marketplace, Vault BES/DSA &amp; Economia $QNT
           </h2>
-          <p className="text-sm text-[#9A9DA6] mt-1 max-w-2xl">
+          <p className="text-sm text-[#C7C7CC] mt-1 max-w-2xl leading-relaxed">
             Sblocca appunti e PDF scolastici, organizzali nel tuo Vault per materia, data e
             tipologia, e riconvertili istantaneamente in PDF definitivi con le tue impostazioni
             BES/DSA.
@@ -573,23 +574,23 @@ export default function MarketplaceView({
         </button>
       </div>
 
-      {/* Points & Vault KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+      {/* Unboxed Points & Vault KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 border-y border-[#1E2026] divide-y sm:divide-y-0 sm:divide-x divide-[#1E2026]">
+        <div className="py-4 sm:px-5 first:sm:pl-1">
           <p className="text-xs text-[#9A9DA6]">Saldo attuale</p>
           <p className="font-display text-2xl font-bold text-[#FF6B2B] tabular-nums mt-1">
             {user.qntTokens.toLocaleString('it-IT')} $QNT
           </p>
         </div>
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+        <div className="py-4 sm:px-5">
           <p className="text-xs text-[#9A9DA6]">Crediti registrati</p>
           <p className="font-display text-2xl font-bold text-emerald-400 tabular-nums mt-1">
             +{totalEarned.toLocaleString('it-IT')} $QNT
           </p>
         </div>
-        <div className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-4">
+        <div className="py-4 sm:px-5">
           <p className="text-xs text-[#9A9DA6]">Vault Appunti · Convertiti BES/DSA</p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+          <p className="font-display text-2xl font-bold text-[#F5F5F7] tabular-nums mt-1">
             {allVaultEntries.length}{' '}
             <span className="text-sm font-medium text-[#9A9DA6]">
               ({convertedCount} convertiti · {totalSpent.toLocaleString('it-IT')} $QNT)
@@ -727,19 +728,40 @@ export default function MarketplaceView({
                 const isBuying = buyingId === item.id;
                 const vaultRec = vaultRecords[item.id];
                 const isFree = item.priceQnt === 0;
+                const subjectAccent = getSubjectAccent(item.subject);
+                const SubjectIcon = subjectAccent.Icon;
 
                 return (
                   <article
                     key={item.id}
-                    className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                    className={`relative overflow-hidden q-card-elevated rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-colors ${subjectAccent.borderTintClass}`}
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#6B6E77]">
-                        <span className="truncate">
-                          {item.subject} · {TYPE_LABELS[item.type] || 'Appunti'} · {item.author}
-                        </span>
+                    {/* Subtle subject ambient micro-glow in top-right corner */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-80"
+                      style={{ backgroundImage: subjectAccent.glowGradient }}
+                    />
+                    <div className="relative z-10 space-y-3">
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center flex-shrink-0 ${subjectAccent.iconBgClass}`}
+                          >
+                            <SubjectIcon className="w-4 h-4" />
+                          </span>
+                          <span className="text-xs truncate">
+                            <span className={`font-semibold ${subjectAccent.textClass}`}>
+                              {item.subject}
+                            </span>
+                            <span className="text-[#6B6E77]">
+                              {' '}
+                              · {TYPE_LABELS[item.type] || 'Appunti'} · {item.author}
+                            </span>
+                          </span>
+                        </div>
                         <span
-                          className={`tabular-nums font-semibold shrink-0 ${
+                          className={`text-xs tabular-nums font-semibold shrink-0 ${
                             isFree ? 'text-emerald-400' : 'text-[#FF6B2B]'
                           }`}
                         >
@@ -747,15 +769,15 @@ export default function MarketplaceView({
                         </span>
                       </div>
 
-                      <h3 className="font-display text-base font-bold text-white leading-snug">
+                      <h3 className="font-display text-base font-bold text-[#F5F5F7] leading-snug">
                         {item.title}
                       </h3>
 
-                      <p className="text-xs text-[#9A9DA6] leading-relaxed line-clamp-3">
+                      <p className="text-xs text-[#C7C7CC] leading-relaxed line-clamp-3">
                         {item.description}
                       </p>
 
-                      <p className="text-[11px] text-[#6B6E77] tabular-nums pt-1">
+                      <p className="text-[11px] text-[#787B85] tabular-nums pt-1">
                         {item.school}
                         {item.pdfFileName ? ` · PDF ${item.pdfFileSize || ''}` : ''}
                         {typeof item.salesCount === 'number' ? ` · ${item.salesCount} sblocchi` : ''}
@@ -763,7 +785,7 @@ export default function MarketplaceView({
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#1E2026] flex items-center justify-between gap-2">
+                    <div className="relative z-10 pt-3 border-t border-[#1E2026] flex items-center justify-between gap-2">
                       {unlocked ? (
                         <>
                           <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
@@ -967,25 +989,41 @@ export default function MarketplaceView({
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {section.entries.map(({ item, record, unlockedDate, isConverted }) => {
                       const isConvertingThis = convertingId === item.id;
+                      const subjectAccent = getSubjectAccent(item.subject);
+                      const SubjectIcon = subjectAccent.Icon;
                       return (
                         <article
                           key={item.id}
-                          className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-5 flex flex-col justify-between gap-4"
+                          className={`relative overflow-hidden q-card-elevated rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${subjectAccent.borderTintClass}`}
                         >
-                          <div className="space-y-2.5">
-                            <p className="text-xs text-[#9A9DA6] tabular-nums">
-                              <span className="text-[#FF6B2B] font-medium">{item.subject}</span>
-                              <span aria-hidden="true"> · </span>
-                              <span>{TYPE_LABELS[item.type] || 'Appunti'}</span>
-                              <span aria-hidden="true"> · </span>
-                              <span>{formatShortItalianDate(unlockedDate)}</span>
-                            </p>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 opacity-75"
+                            style={{ backgroundImage: subjectAccent.glowGradient }}
+                          />
+                          <div className="relative z-10 space-y-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className={`w-7 h-7 rounded-lg border flex items-center justify-center flex-shrink-0 ${subjectAccent.iconBgClass}`}
+                              >
+                                <SubjectIcon className="w-3.5 h-3.5" />
+                              </span>
+                              <p className="text-xs text-[#9A9DA6] tabular-nums truncate">
+                                <span className={`font-semibold ${subjectAccent.textClass}`}>
+                                  {item.subject}
+                                </span>
+                                <span aria-hidden="true"> · </span>
+                                <span>{TYPE_LABELS[item.type] || 'Appunti'}</span>
+                                <span aria-hidden="true"> · </span>
+                                <span>{formatShortItalianDate(unlockedDate)}</span>
+                              </p>
+                            </div>
 
-                            <h4 className="font-display text-base font-bold text-white leading-snug">
+                            <h4 className="font-display text-base font-bold text-[#F5F5F7] leading-snug">
                               {item.title}
                             </h4>
 
-                            <p className="text-xs text-[#9A9DA6] leading-relaxed line-clamp-2">
+                            <p className="text-xs text-[#C7C7CC] leading-relaxed line-clamp-2">
                               {item.description}
                             </p>
 
