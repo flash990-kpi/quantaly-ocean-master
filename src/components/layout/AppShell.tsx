@@ -85,6 +85,9 @@ interface AppShellProps {
   setActiveTab: (tab: AppTabId) => void;
   notifications: QuantalyNotification[];
   onMarkNotificationRead: (id: string) => void;
+  onMarkAllNotificationsRead?: () => void;
+  onSelectNotification?: (notif: QuantalyNotification) => void;
+  onSendTestNotification?: () => void;
   marketplaceItems: MarketplaceItem[];
   purchasedItemIds: string[];
   vaultRecords: Record<string, VaultItemRecord>;
@@ -121,6 +124,9 @@ export default function AppShell({
   setActiveTab,
   notifications,
   onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onSelectNotification,
+  onSendTestNotification,
   marketplaceItems,
   purchasedItemIds,
   vaultRecords,
@@ -253,6 +259,9 @@ export default function AppShell({
           isConnectingWorkspace={isConnectingWorkspace}
           onConnectWorkspace={onConnectWorkspace}
           onMarkNotificationRead={onMarkNotificationRead}
+          onMarkAllNotificationsRead={onMarkAllNotificationsRead}
+          onSelectNotification={onSelectNotification}
+          onSendTestNotification={onSendTestNotification}
           onOpenSearch={() => setShowSearchModal(true)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenMarketplaceLedger={() => setActiveTab('marketplace')}
@@ -348,6 +357,7 @@ export default function AppShell({
               onUpdateUser={onUpdateUser}
               onLogout={onLogout}
               onOpenLegal={() => setActiveTab('legal')}
+              onSendTestNotification={onSendTestNotification}
             />
           )}
 

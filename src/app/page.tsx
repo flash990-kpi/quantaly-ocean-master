@@ -60,6 +60,9 @@ function QuantalyRootContent() {
     handlePublishMarketplaceItem,
     handleSaveVaultRecord,
     handleMarkNotificationRead,
+    handleMarkAllNotificationsRead,
+    handleSelectNotification,
+    handleSendTestNotification,
     handleLogout,
   } = useQuantalyApp();
 
@@ -167,6 +170,9 @@ function QuantalyRootContent() {
         setActiveTab={setActiveTab}
         notifications={notifications}
         onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+        onSelectNotification={handleSelectNotification}
+        onSendTestNotification={handleSendTestNotification}
         marketplaceItems={marketplaceItems}
         purchasedItemIds={purchasedItemIds}
         vaultRecords={vaultRecords}

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import type { ToastMessage } from '@/types';
-import { CheckCircle2, AlertTriangle, Info, XCircle, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, XCircle, X, ArrowUpRight } from 'lucide-react';
 
 interface ToastContextValue {
   toast: (options: Omit<ToastMessage, 'id'>) => void;
@@ -23,7 +23,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => [...prev.slice(-3), { id, ...options }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, 5200);
   }, []);
 
   const variantStyles: Record<ToastMessage['variant'], string> = {
@@ -33,8 +33,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     info: 'bg-[#0D0E10] border-[#FF6B2B]/45 text-white',
   };
 
-  const renderIcon = (variant: ToastMessage['variant']) => {
-    switch (variant) {
+  const renderIcon = (item: ToastMessage) => {
+    if (item.iconSrc) {
+      return (
+        <div className="w-8 h-8 rounded-xl bg-[#050506] border border-[#262930] p-1 flex items-center justify-center flex-shrink-0 overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={item.iconSrc}
+            alt="Quantaly"
+            className="w-full h-full object-contain rounded-lg"
+          />
+        </div>
+      );
+    }
+
+    switch (item.variant) {
       case 'success':
         return <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />;
       case 'error':
@@ -56,13 +69,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((item) => (
           <div
             key={item.id}
-            className={`pointer-events-auto p-3.5 rounded-2xl border shadow-2xl flex items-start gap-3 text-xs ${variantStyles[item.variant]}`}
+            className={`pointer-events-auto p-3.5 rounded-2xl border shadow-2xl flex items-start gap-3 text-xs backdrop-blur-md ${variantStyles[item.variant]}`}
           >
-            {renderIcon(item.variant)}
+            {renderIcon(item)}
             <div className="flex-1 min-w-0">
               <p className="font-semibold leading-snug text-white">{item.title}</p>
               {item.description && (
                 <p className="text-xs text-[#9A9DA6] mt-0.5 leading-snug">{item.description}</p>
+              )}
+              {item.onClick && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.onClick?.();
+                    dismissToast(item.id);
+                  }}
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF6B2B] hover:text-[#FF7E45] transition-colors"
+                >
+                  <span>{item.actionLabel || 'Apri ora'}</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
               )}
             </div>
             <button

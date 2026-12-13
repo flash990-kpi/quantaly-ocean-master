@@ -1,12 +1,13 @@
-/* Quantaly Unified Service Worker v2.6
+/* Quantaly Unified Service Worker v3.1
  * - Offline precaching of app shell, /offline, /privacy, and PWA icons
  * - Network-first for HTML navigations with graceful /offline fallback
  * - Cache-first / stale-while-revalidate for static assets
+ * - Native & Push notifications with Quantaly app logo and deep-link tab routing
  * - SAFE opt-in update flow: NEVER auto-calls skipWaiting() while user types!
  *   Waits for explicit { type: 'SKIP_WAITING' } from the discreet update toast.
  */
 
-const CACHE_VERSION = 'quantaly-pwa-v2.6.1';
+const CACHE_VERSION = 'quantaly-pwa-v3.1.0';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -170,13 +171,18 @@ self.addEventListener('push', (event) => {
   let payload = {
     title: 'Quantaly',
     body: 'Hai una nuova notifica didattica su Quantaly.',
+    tab: 'dashboard',
+    url: '/',
   };
   try {
     if (event.data) {
       const parsed = event.data.json();
+      const targetTab = typeof parsed.tab === 'string' ? parsed.tab : payload.tab;
       payload = {
         title: parsed.title || payload.title,
         body: parsed.body || payload.body,
+        tab: targetTab,
+        url: typeof parsed.url === 'string' ? parsed.url : `/?tab=${encodeURIComponent(targetTab)}`,
       };
     }
   } catch {
@@ -190,18 +196,39 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/pwa-192.png',
       badge: '/pwa-192.png',
+      data: {
+        tab: payload.tab,
+        url: payload.url,
+      },
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const data = event.notification.data || {};
+  const targetTab = typeof data.tab === 'string' ? data.tab : 'dashboard';
+  const targetUrl =
+    typeof data.url === 'string' && data.url.startsWith('/')
+      ? data.url
+      : `/?tab=${encodeURIComponent(targetTab)}`;
+
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          await client.focus();
+          try {
+            client.postMessage({ type: 'NOTIFICATION_NAVIGATE', tab: targetTab });
+          } catch {
+            // ignore postMessage failures on closing tabs
+          }
+          return client;
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow('/');
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
       return undefined;
     })
   );

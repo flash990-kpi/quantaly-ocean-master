@@ -15,9 +15,22 @@ import {
   FileDown,
   Download,
   Cookie,
+  Bell,
+  BellRing,
+  Volume2,
+  VolumeX,
+  Send,
 } from 'lucide-react';
 import { normalizeClientMiurCode, userService } from '@/services/userService';
 import { legalService } from '@/services/legalService';
+import {
+  getNotificationPermission,
+  isNotificationSoundEnabled,
+  requestNotificationPermission,
+  setNotificationSoundEnabled,
+  type NotificationPermissionState,
+} from '@/lib/notifications';
+import { APP_LOGO_PATH } from '@/config/defaults';
 import { useToast } from '@/context/ToastContext';
 import { usePwa } from '@/hooks/usePwa';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
@@ -29,6 +42,7 @@ interface ProfileSettingsProps {
   onUpdateUser: (updated: UserProfile) => void;
   onLogout: () => void;
   onOpenLegal?: () => void;
+  onSendTestNotification?: () => void;
 }
 
 export default function ProfileSettings({
@@ -36,10 +50,15 @@ export default function ProfileSettings({
   onUpdateUser,
   onLogout,
   onOpenLegal,
+  onSendTestNotification,
 }: ProfileSettingsProps) {
   const { toast } = useToast();
   const { isOnline, isInstalled, clearOfflineCache, shareNative } = usePwa();
   const [clearingCache, setClearingCache] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>(() =>
+    getNotificationPermission()
+  );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isNotificationSoundEnabled());
   const [displayName, setDisplayName] = useState(user.displayName);
   const [schoolName, setSchoolName] = useState(user.schoolName);
   const [schoolCode, setSchoolCode] = useState(user.schoolCode || user.miurCode || '');
@@ -50,6 +69,35 @@ export default function ProfileSettings({
   const [language, setLanguage] = useState(user.language || 'Italiano');
   const [saving, setSaving] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const handleEnableNotifications = async () => {
+    const res = await requestNotificationPermission();
+    setNotifPerm(res);
+    if (res === 'granted') {
+      onSendTestNotification?.();
+    } else if (res === 'denied') {
+      toast({
+        title: 'Notifiche bloccate dal browser',
+        description:
+          'Puoi riabilitarle dalle impostazioni del sito nel browser. Gli avvisi in-app restano comunque attivi.',
+        variant: 'warning',
+      });
+    }
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setNotificationSoundEnabled(next);
+    toast({
+      title: next ? 'Suono notifiche attivo' : 'Suono notifiche disattivato',
+      description: next
+        ? 'Sentirai un breve segnale sonoro per messaggi, quiz e inviti.'
+        : 'Le notifiche arriveranno in modalità silenziosa.',
+      variant: 'info',
+      iconSrc: APP_LOGO_PATH,
+    });
+  };
 
   const computeAge = (isoDate: string): number | undefined => {
     if (!isoDate) return user.displayAge;
@@ -391,6 +439,78 @@ export default function ProfileSettings({
           </button>
         </div>
       </form>
+
+      {/* Real-time Notifications Controls */}
+      <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#1E2026]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#050506] border border-[#222429] p-1.5 flex items-center justify-center flex-shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={APP_LOGO_PATH}
+                alt="Quantaly"
+                className="w-full h-full object-contain rounded-md"
+              />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#FF6B2B]" />
+                <span>Notifiche in tempo reale</span>
+              </h3>
+              <p className="text-xs text-[#9A9DA6]">
+                Avvisi con logo Quantaly per accesso, nuovi messaggi, quiz, inviti e riunioni Meet ·
+                Stato dispositivo:{' '}
+                <strong className="text-white">
+                  {notifPerm === 'granted'
+                    ? 'Attive'
+                    : notifPerm === 'denied'
+                      ? 'Bloccate nel browser'
+                      : notifPerm === 'default'
+                        ? 'Da attivare'
+                        : 'Solo in-app'}
+                </strong>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={() => void handleEnableNotifications()}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white text-xs font-semibold flex items-center gap-2 transition-colors"
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              <span>Attiva notifiche sul dispositivo</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 text-[#FF6B2B]" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-[#9A9DA6]" />
+            )}
+            <span>{soundEnabled ? 'Suono notifiche: Attivo' : 'Suono notifiche: Disattivo'}</span>
+          </button>
+
+          {onSendTestNotification && (
+            <button
+              type="button"
+              onClick={onSendTestNotification}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-2 transition-colors"
+            >
+              <Send className="w-3.5 h-3.5 text-[#FF6B2B]" />
+              <span>Invia notifica di prova</span>
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* PWA, Offline Cache & Privacy Controls */}
       <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4">

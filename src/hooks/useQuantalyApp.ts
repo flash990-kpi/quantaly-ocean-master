@@ -13,12 +13,14 @@ import {
 } from '@/lib/firebase';
 import {
   dispatchNativeNotification,
+  playNotificationChime,
   requestNotificationPermission,
 } from '@/lib/notifications';
 import { APP_LOGO_PATH, INITIAL_MARKETPLACE_ITEMS } from '@/config/defaults';
 import { communityService } from '@/services/communityService';
 import { ledgerService } from '@/services/ledgerService';
 import { marketplaceService } from '@/services/marketplaceService';
+import { subscribeRealtimeNotifications } from '@/services/realtimeNotificationsService';
 import { useToast } from '@/context/ToastContext';
 import type {
   AppTabId,
@@ -49,6 +51,13 @@ const VALID_SHORTCUT_TABS: ReadonlySet<string> = new Set([
   'legal',
 ]);
 
+export interface AddNotificationOptions {
+  targetTab?: AppTabId;
+  showToast?: boolean;
+  playSound?: boolean;
+  actionLabel?: string;
+}
+
 export function useQuantalyApp() {
   const { toast } = useToast();
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -65,7 +74,7 @@ export function useQuantalyApp() {
   const [workspaceConnected, setWorkspaceConnected] = useState<boolean>(false);
   const [isConnectingWorkspace, setIsConnectingWorkspace] = useState(false);
 
-  // Boot side effects: PWA App Shortcut (?tab=...), Firestore connectivity check, reactive Workspace token
+  // Boot side effects: PWA App Shortcut (?tab=...), Service Worker notification deep-links, Firestore check
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -83,11 +92,131 @@ export function useQuantalyApp() {
     const unsubToken = subscribeAccessToken((token) => {
       setWorkspaceConnected(Boolean(token));
     });
-    return () => unsubToken();
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; tab?: string } | null;
+      if (data?.type === 'NOTIFICATION_NAVIGATE' && data.tab && VALID_SHORTCUT_TABS.has(data.tab)) {
+        setActiveTab(data.tab as AppTabId);
+      }
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      unsubToken();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
   }, []);
+
+  const addNotification = useCallback(
+    (
+      title: string,
+      body: string,
+      type: NotificationType,
+      options: AddNotificationOptions = {}
+    ) => {
+      const { targetTab, showToast = false, playSound = false, actionLabel } = options;
+      const newNotif: QuantalyNotification = {
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        body,
+        type,
+        timestamp: new Date().toLocaleTimeString('it-IT', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        read: false,
+        icon: APP_LOGO_PATH,
+        targetTab,
+      };
+
+      setNotifications((prev) => [newNotif, ...prev].slice(0, 40));
+
+      if (playSound) {
+        playNotificationChime();
+      }
+
+      void dispatchNativeNotification({
+        title,
+        body,
+        tag: newNotif.id,
+        icon: APP_LOGO_PATH,
+        targetTab,
+        onClick: targetTab ? () => setActiveTab(targetTab) : undefined,
+      });
+
+      if (showToast) {
+        toast({
+          title,
+          description: body,
+          variant: type === 'reward' ? 'success' : 'info',
+          iconSrc: APP_LOGO_PATH,
+          actionLabel:
+            actionLabel ||
+            (targetTab === 'chat'
+              ? 'Apri Messaggi'
+              : targetTab === 'quizzes'
+                ? 'Vai al Quiz'
+                : targetTab === 'meet'
+                  ? 'Apri Riunione'
+                  : targetTab === 'community'
+                    ? 'Apri Community'
+                    : targetTab === 'awards'
+                      ? 'Vai agli Awards'
+                      : undefined),
+          onClick: targetTab ? () => setActiveTab(targetTab) : undefined,
+        });
+      }
+    },
+    [toast]
+  );
 
   const currentUid = currentUser?.uid ?? null;
   const currentIsDemo = currentUser?.isDemoUser;
+  const currentDisplayName = currentUser?.displayName ?? '';
+  const currentMiurCode = currentUser?.miurCode ?? currentUser?.schoolCode ?? 'BETA-SANDBOX';
+
+  // Welcome / Login notification with Quantaly app logo (once per session per authenticated user)
+  useEffect(() => {
+    if (!currentUid || typeof window === 'undefined') return;
+    const loginNotifKey = `quantaly_login_notified_v1_${currentUid}`;
+    try {
+      if (sessionStorage.getItem(loginNotifKey)) return;
+      sessionStorage.setItem(loginNotifKey, '1');
+    } catch {
+      // Proceed even if sessionStorage is restricted
+    }
+
+    const firstName = currentDisplayName.trim().split(/\s+/)[0] || 'Studente';
+    addNotification(
+      'Accesso effettuato su Quantaly',
+      `Bentornato ${firstName}! Notifiche attive per messaggi, nuovi quiz, inviti e riunioni.`,
+      'login',
+      {
+        targetTab: 'dashboard',
+        showToast: true,
+        playSound: true,
+      }
+    );
+  }, [currentUid, currentDisplayName, addNotification]);
+
+  // Real-time Firestore notification watchers (E2EE messages, school chat, quizzes, Meet rooms, invites, Awards)
+  useEffect(() => {
+    if (!currentUid || !currentUser || currentIsDemo) return;
+    return subscribeRealtimeNotifications(currentUser, (evt) => {
+      addNotification(evt.title, evt.body, evt.type, {
+        targetTab: evt.targetTab,
+        showToast: true,
+        playSound: true,
+      });
+    });
+    // Re-subscribe only when identity or MIUR tenant changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUid, currentIsDemo, currentMiurCode, addNotification]);
 
   // Subscribe to real Firestore Marketplace catalog, user purchases, and $QNT ledger
   useEffect(() => {
@@ -95,6 +224,7 @@ export function useQuantalyApp() {
       setTransactions([]);
       setPurchasedItemIds([]);
       setVaultRecords({});
+      setNotifications([]);
       return;
     }
 
@@ -143,33 +273,23 @@ export function useQuantalyApp() {
     };
   }, [currentUid, currentIsDemo]);
 
-  const addNotification = useCallback(
-    (title: string, body: string, type: NotificationType) => {
-      const newNotif: QuantalyNotification = {
-        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title,
-        body,
-        type,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        read: false,
-        icon: APP_LOGO_PATH,
-      };
-      setNotifications((prev) => [newNotif, ...prev]);
-      void dispatchNativeNotification({ title, body, tag: newNotif.id });
-    },
-    []
-  );
-
   const handleConnectWorkspace = useCallback(async (): Promise<boolean> => {
     setIsConnectingWorkspace(true);
     try {
       const { accessToken } = await signInWithGoogleWorkspace();
       if (accessToken) {
         setWorkspaceConnected(true);
+        addNotification(
+          'Google Workspace connesso',
+          'Classroom, Calendar, Tasks, Meet e Drive sono sincronizzati.',
+          'calendar',
+          { targetTab: 'workspace' }
+        );
         toast({
           title: 'Google Workspace connesso',
           description: 'Classroom, Calendar, Tasks, Meet e Drive sono sincronizzati.',
           variant: 'success',
+          iconSrc: APP_LOGO_PATH,
         });
         return true;
       }
@@ -190,7 +310,7 @@ export function useQuantalyApp() {
     } finally {
       setIsConnectingWorkspace(false);
     }
-  }, [toast]);
+  }, [addNotification, toast]);
 
   const handleRewardTokens = useCallback(
     async (
@@ -213,11 +333,14 @@ export function useQuantalyApp() {
         ledgerService.recordLocalTransaction(currentUser.uid, tx);
         setCurrentUser((prev) => (prev ? { ...prev, qntTokens: nextBalance } : prev));
         setTransactions((prev) => (prev.some((t) => t.id === tx.id) ? prev : [tx, ...prev]));
-        addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward');
+        addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward', {
+          targetTab: 'marketplace',
+        });
         toast({
           title: `+${amount} $QNT accreditati`,
           description: reason,
           variant: 'success',
+          iconSrc: APP_LOGO_PATH,
         });
         return;
       }
@@ -235,11 +358,14 @@ export function useQuantalyApp() {
         prev.some((t) => t.id === transaction.id) ? prev : [transaction, ...prev]
       );
 
-      addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward');
+      addNotification('Punti $QNT accreditati', `+${amount} $QNT per ${reason}`, 'reward', {
+        targetTab: 'marketplace',
+      });
       toast({
         title: `+${amount} $QNT accreditati`,
         description: reason,
         variant: 'success',
+        iconSrc: APP_LOGO_PATH,
       });
     },
     [currentUser, addNotification, toast]
@@ -253,12 +379,14 @@ export function useQuantalyApp() {
       addNotification(
         'Invito inviato',
         `Richiesta di connessione inviata a ${targetName}.`,
-        'invite'
+        'invite',
+        { targetTab: 'community' }
       );
       toast({
         title: 'Invito inviato',
         description: `Richiesta di connessione inviata a ${targetName}.`,
         variant: 'info',
+        iconSrc: APP_LOGO_PATH,
       });
     },
     [currentUser, addNotification, toast]
@@ -295,12 +423,14 @@ export function useQuantalyApp() {
         addNotification(
           'Acquisto completato',
           `Sbloccato "${item.title}" per ${item.priceQnt} $QNT.`,
-          'reward'
+          'reward',
+          { targetTab: 'marketplace' }
         );
         toast({
           title: 'Risorsa sbloccata',
           description: `Scalati ${item.priceQnt} $QNT dal tuo saldo.`,
           variant: 'success',
+          iconSrc: APP_LOGO_PATH,
         });
         return true;
       } catch (err: unknown) {
@@ -349,7 +479,38 @@ export function useQuantalyApp() {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   }, []);
 
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  const handleSelectNotification = useCallback((notif: QuantalyNotification) => {
+    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n)));
+    if (notif.targetTab && VALID_SHORTCUT_TABS.has(notif.targetTab)) {
+      setActiveTab(notif.targetTab);
+    }
+  }, []);
+
+  const handleSendTestNotification = useCallback(() => {
+    addNotification(
+      'Notifiche Quantaly attive',
+      'Riceverai avvisi con il logo Quantaly per nuovi messaggi, quiz, inviti e riunioni.',
+      'login',
+      {
+        targetTab: 'dashboard',
+        showToast: true,
+        playSound: true,
+      }
+    );
+  }, [addNotification]);
+
   const handleLogout = useCallback(async () => {
+    if (currentUser?.uid && typeof window !== 'undefined') {
+      try {
+        sessionStorage.removeItem(`quantaly_login_notified_v1_${currentUser.uid}`);
+      } catch {
+        // ignore
+      }
+    }
     try {
       await signOut(auth);
     } catch {
@@ -364,7 +525,7 @@ export function useQuantalyApp() {
       description: 'Disconnessione effettuata correttamente.',
       variant: 'info',
     });
-  }, [toast]);
+  }, [currentUser?.uid, toast]);
 
   const handleSaveVaultRecord = useCallback(
     async (record: VaultItemRecord): Promise<VaultItemRecord> => {
@@ -405,6 +566,9 @@ export function useQuantalyApp() {
     handlePublishMarketplaceItem,
     handleSaveVaultRecord,
     handleMarkNotificationRead,
+    handleMarkAllNotificationsRead,
+    handleSelectNotification,
+    handleSendTestNotification,
     handleLogout,
   };
 }

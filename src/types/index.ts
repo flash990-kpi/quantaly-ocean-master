@@ -319,6 +319,7 @@ export type NotificationType =
   | 'invite'
   | 'message'
   | 'call'
+  | 'quiz'
   | 'login'
   | 'reward'
   | 'calendar'
@@ -332,6 +333,7 @@ export interface QuantalyNotification {
   timestamp: string;
   read: boolean;
   icon?: string;
+  targetTab?: AppTabId;
 }
 
 export interface QuizQuestion {
@@ -424,4 +426,7 @@ export interface ToastMessage {
   title: string;
   description?: string;
   variant: 'success' | 'error' | 'info' | 'warning';
+  iconSrc?: string;
+  actionLabel?: string;
+  onClick?: () => void;
 }
