@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   auth,
   getCachedAccessToken,
+  getFirebaseAuthHeaders,
   signInWithGoogleWorkspace,
   signOut,
   setCachedAccessToken,
@@ -113,6 +114,26 @@ export function useQuantalyApp() {
       currentIsDemo,
       setTransactions
     );
+
+    // Idempotently organize & seed official Firestore collections on first authenticated session
+    if (!currentIsDemo && typeof window !== 'undefined') {
+      const bootFlag = 'quantaly_firestore_bootstrapped_v31';
+      if (!sessionStorage.getItem(bootFlag)) {
+        sessionStorage.setItem(bootFlag, '1');
+        void (async () => {
+          try {
+            const headers = await getFirebaseAuthHeaders();
+            if (!headers.Authorization) return;
+            await fetch('/api/admin/bootstrap-firestore', {
+              method: 'POST',
+              headers,
+            });
+          } catch {
+            // Silent non-blocking bootstrap
+          }
+        })();
+      }
+    }
 
     return () => {
       unsubCatalog();

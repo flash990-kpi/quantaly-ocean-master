@@ -4,8 +4,11 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
   getAdminDb,
+  getConfiguredDatabaseId,
+  getConfiguredProjectId,
   isAdminCredentialError,
   isAdminFirestoreConfigured,
+  isFirestoreDatabaseNotFoundError,
   verifyFirebaseIdToken,
 } from '@/lib/firebaseAdmin';
 import { checkRateLimit } from '@/lib/rateLimit';
@@ -205,6 +208,18 @@ export async function POST(req: NextRequest) {
           error:
             'Credenziali Firebase Admin SDK non autorizzate per scrivere su Firestore. Configura FIREBASE_SERVICE_ACCOUNT_KEY.',
           code: 'ADMIN_SDK_UNCONFIGURED',
+        },
+        { status: 503, headers: rl.headers }
+      );
+    }
+
+    if (isFirestoreDatabaseNotFoundError(error)) {
+      const projectId = getConfiguredProjectId();
+      const databaseId = getConfiguredDatabaseId();
+      return NextResponse.json(
+        {
+          error: `Database Cloud Firestore "${databaseId}" non trovato nel progetto Firebase ${projectId}. Verifica l'ID database in firebase-applet-config.json e pubblica firestore.rules.`,
+          code: 'FIRESTORE_DB_NOT_FOUND',
         },
         { status: 503, headers: rl.headers }
       );

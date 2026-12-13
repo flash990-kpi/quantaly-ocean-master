@@ -110,9 +110,27 @@ export function getAdminAuth(): Auth {
   return getAuth(getOrCreateAdminApp());
 }
 
+export function getConfiguredProjectId(): string {
+  const serviceAccount = parseServiceAccountFromEnv();
+  return (
+    (serviceAccount as { project_id?: string } | null)?.project_id ||
+    serviceAccount?.projectId ||
+    firebaseConfig.projectId
+  );
+}
+
+export function getConfiguredDatabaseId(): string {
+  const databaseId = (
+    process.env.FIREBASE_DATABASE_ID ||
+    firebaseConfig.firestoreDatabaseId ||
+    ''
+  ).trim();
+  return databaseId || '(default)';
+}
+
 export function getAdminDb(): Firestore {
   const app = getOrCreateAdminApp();
-  const databaseId = firebaseConfig.firestoreDatabaseId?.trim();
+  const databaseId = getConfiguredDatabaseId();
   if (databaseId && databaseId !== '(default)') {
     return getFirestore(app, databaseId);
   }
@@ -217,5 +235,21 @@ export function isAdminCredentialError(error: unknown): boolean {
     msg.includes('PERMISSION_DENIED') ||
     msg.includes('UNAUTHENTICATED') ||
     msg.includes('default credentials')
+  );
+}
+
+/**
+ * Detects gRPC `5 NOT_FOUND` returned by Cloud Firestore when the `(default)` (or configured)
+ * Firestore database has not been created yet in the connected Firebase project.
+ */
+export function isFirestoreDatabaseNotFoundError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    code === 5 ||
+    code === 'not-found' ||
+    msg.includes('5 NOT_FOUND') ||
+    msg.includes('NOT_FOUND:') ||
+    msg.includes('does not exist for project')
   );
 }

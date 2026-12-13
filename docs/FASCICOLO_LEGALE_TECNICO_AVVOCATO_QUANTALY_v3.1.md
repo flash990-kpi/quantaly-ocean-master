@@ -91,7 +91,7 @@ Il presente censimento costituisce la mappa integrale dei dati trattati dalla pi
 
 ### 2.1 Master Data Table — Collezioni e Sottocollezioni Cloud Firestore
 
-> **Nota sulla Residenza Fisica dei Dati (Data Residency UE):** Il progetto Firebase attualmente collegato in ambiente prototipale è identificato in `firebase-applet-config.json` come `projectId: "project-6fb4d50b-98b8-4d18-b45"`. Per il rilascio in produzione B2C/B2G e per l'adesione al Regolamento ACN 21007/2024, la configurazione target obbligatoria del database Firestore è la regione singola europea **`europe-west8` (Milano, Italia)** ovvero, in alternativa multi-region europea, **`europe-west1` (Belgio)** / **`eur3` (Unione Europea)**, con esclusione assoluta di istanze `us-central`/`nam5`.
+> **Nota sulla Residenza Fisica dei Dati (Data Residency UE):** Il progetto Firebase attualmente collegato in ambiente prototipale è identificato in `firebase-applet-config.json` come `projectId: "gen-lang-client-0255772272"`. Per il rilascio in produzione B2C/B2G e per l'adesione al Regolamento ACN 21007/2024, la configurazione target obbligatoria del database Firestore è la regione singola europea **`europe-west8` (Milano, Italia)** ovvero, in alternativa multi-region europea, **`europe-west1` (Belgio)** / **`eur3` (Unione Europea)**, con esclusione assoluta di istanze `us-central`/`nam5`.
 
 | Collezione / Path Firestore | Campi Reali Estratti dal Codice | Categoria Dato (GDPR) | Finalità del Trattamento | Base Giuridica | Region UE Target | Retention | Regole di Accesso (`firestore.rules` v3.1 + Admin SDK) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

@@ -107,11 +107,11 @@ export function sanitizePublicLegalMarkdown(markdown: string): string {
     .replace(/`isPrimaryLegalOwner\(\)`/g, 'amministratore legale autorizzato')
     .replace(/quantalyarchitect@gmail\.com/g, 'privacy@quantaly.it')
     .replace(
-      /`projectId: "project-6fb4d50b-98b8-4d18-b45"`/g,
+      /`projectId: "gen-lang-client-0255772272"`/g,
       '`projectId: "[riservato — comunicato in sede di audit B2G]"`'
     )
     .replace(
-      /project-6fb4d50b-98b8-4d18-b45/g,
+      /gen-lang-client-0255772272/g,
       '[ID progetto infrastrutturale riservato]'
     );
 }

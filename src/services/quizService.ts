@@ -1,5 +1,5 @@
 import { addDoc, collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
+import { auth, db, logFirestoreError, OperationType, withFirestoreTimeout } from '@/lib/firebase';
 import type { QuizItem, QuizQuestion } from '@/types';
 
 export interface CreateQuizInput {
@@ -32,10 +32,11 @@ export const quizService = {
 
   async createQuiz(input: CreateQuizInput): Promise<QuizItem> {
     const tokenReward = Math.min(300, 100 + input.questions.length * 20);
-    const quizPayload: Omit<QuizItem, 'id'> = {
+    const quizPayload: Omit<QuizItem, 'id'> & { authorUid?: string } = {
       title: input.title,
       subject: input.subject || 'Didattica Generale',
       author: input.author,
+      ...(auth.currentUser?.uid ? { authorUid: auth.currentUser.uid } : {}),
       questionsCount: input.questions.length,
       tokenReward,
       hitlStatus: 'approved',

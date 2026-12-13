@@ -54,7 +54,7 @@ Fonte: `/next.config.ts`, `/vercel.json`, `/apphosting.yaml`
   - `Cross-Origin-Opener-Policy: same-origin-allow-popups` — necessario per consentire il completamento sicuro dei popup OAuth 2.0 di Firebase Auth / Google Workspace senza bloccare `window.closed` / `postMessage`.
   - `X-Content-Type-Options: nosniff` — previene MIME-sniffing su tutti gli asset e risposte API.
 - **Porta dev**: `3000` (vincolo ambiente preview / iframe).
-- **Configurazione Firebase**: caricata staticamente da `/firebase-applet-config.json` (progetto `project-6fb4d50b-98b8-4d18-b45`, database Firestore dedicato se configurato via `firestoreDatabaseId`).
+- **Configurazione Firebase**: caricata staticamente da `/firebase-applet-config.json` (progetto `gen-lang-client-0255772272`, database Firestore dedicato se configurato via `firestoreDatabaseId`).
 
 ---
 
