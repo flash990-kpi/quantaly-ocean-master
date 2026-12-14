@@ -80,6 +80,8 @@ export interface UserProfile {
   schoolName: string;
   schoolCode?: string; // Codice Meccanografico MIUR (e.g. MITF01000X)
   miurCode?: string; // Normalized multi-tenant isolation key (MIUR code or 'BETA-SANDBOX')
+  className?: string; // Classe/sezione (e.g. '4B Inf')
+  waiverApproved?: boolean; // Liberatoria assicurativa pomeridiana approvata in Vicepresidenza
   role: UserRole;
   qntTokens: number;
   level: number;
@@ -110,6 +112,7 @@ export type AppTabId =
   | 'marketplace'
   | 'quizzes'
   | 'awards'
+  | 'campus'
   | 'profile'
   | 'pitch'
   | 'legal';
@@ -435,3 +438,262 @@ export interface ToastMessage {
   actionLabel?: string;
   onClick?: () => void;
 }
+
+// =========================================================================
+// POLO STUDENTESCO POMERIDIANO (Tornei, SOS Verifica, Quantaly Drop, Cassa)
+// =========================================================================
+
+export type CampusCommitteeRole = 'coordinator' | 'treasurer' | 'referee' | 'logistics';
+
+export type CampusDiscipline =
+  | 'tennistavolo'
+  | 'freccette_soft'
+  | 'biliardo'
+  | 'docenti_vs_studenti';
+
+export type CampusTournamentStatus = 'open' | 'ongoing' | 'completed' | 'revoked';
+
+export interface CampusBannedMember {
+  uid: string;
+  displayName: string;
+  userCode: string;
+  email?: string;
+  reason: string;
+  bannedAt: string;
+  bannedByUid: string;
+  bannedByName: string;
+}
+
+export interface SchoolCampusConfig {
+  miurCode: string;
+  schoolName: string;
+  committeeUids: string[];
+  committeeRoles: Record<string, CampusCommitteeRole>;
+  committeeMembers?: Array<{
+    uid: string;
+    displayName: string;
+    userCode: string;
+    email?: string;
+    role: CampusCommitteeRole;
+  }>;
+  adminEmails?: string[];
+  approvedWaiverUids?: string[];
+  bannedUids?: string[];
+  bannedMembers?: CampusBannedMember[];
+  scheduleInfo: string;
+  updatedAt: string;
+}
+
+export interface TournamentParticipant {
+  uid: string;
+  displayName: string;
+  className: string;
+  userCode: string;
+  feePaid: boolean;
+  paymentStatus: 'pending_cash' | 'paid_cash' | 'wildcard_qnt';
+  wildcardQntSpent?: number;
+  seeded?: boolean;
+  waiverApproved?: boolean;
+  joinedAt: string;
+}
+
+export interface BracketPlayerSlot {
+  uid: string;
+  displayName: string;
+  userCode: string;
+  isBye?: boolean;
+}
+
+export interface BracketMatch {
+  id: string;
+  round: number; // 1 = first round, up to totalRounds (final)
+  matchIndex: number;
+  playerA: BracketPlayerSlot | null;
+  playerB: BracketPlayerSlot | null;
+  scoreA?: number | null;
+  scoreB?: number | null;
+  winnerUid?: string | null;
+  status: 'pending' | 'ready' | 'completed';
+}
+
+export interface SchoolTournament {
+  id: string;
+  miurCode: string;
+  title: string;
+  discipline: CampusDiscipline;
+  status: CampusTournamentStatus;
+  maxPlayers: 8 | 16 | 32;
+  entryFeeEur: number;
+  wildcardCostQnt: number;
+  eventDate: string;
+  location: string;
+  participants: TournamentParticipant[];
+  bracketMatches: BracketMatch[];
+  podium?: {
+    firstUid?: string;
+    firstName?: string;
+    secondUid?: string;
+    secondName?: string;
+    thirdUid?: string;
+    thirdName?: string;
+  };
+  createdBy: string;
+  createdAt: string;
+  revokedAt?: string;
+  revokedReason?: string;
+  revokedByUid?: string;
+  revokedByName?: string;
+}
+
+export type TreasuryEntryCategory =
+  | 'quota_torneo'
+  | 'premio'
+  | 'attrezzatura_inventario'
+  | 'altro';
+
+export interface TreasuryLedgerEntry {
+  id: string;
+  miurCode: string;
+  type: 'income' | 'expense';
+  category: TreasuryEntryCategory;
+  amountEur: number;
+  description: string;
+  receiptRef: string;
+  tournamentId?: string;
+  recordedByUid: string;
+  recordedByName: string;
+  createdAt: string;
+}
+
+export interface EquipmentLogEntry {
+  id: string;
+  miurCode: string;
+  studentUid: string;
+  studentName: string;
+  studentCode: string;
+  itemDescription: string;
+  status: 'checked_out' | 'returned' | 'damaged';
+  checkedOutAt: string;
+  returnedAt?: string;
+  operatorUid: string;
+}
+
+export interface PeerTutoringSession {
+  id: string;
+  miurCode: string;
+  tutorUid: string;
+  tutorName: string;
+  tutorCode: string;
+  tutorLevel?: number;
+  verifiedStemScore?: number;
+  subject: string;
+  availabilitySlot: string;
+  mode: 'in_person_hub' | 'google_meet';
+  meetUrl?: string;
+  status: 'open' | 'booked' | 'completed';
+  bookedByUid?: string;
+  bookedByName?: string;
+  conductAccepted: true;
+  createdAt: string;
+}
+
+export type DropPartnerCategory = 'punto_ristoro' | 'copisteria' | 'libreria';
+
+export interface DropPartner {
+  id: string;
+  miurCode: string;
+  businessName: string;
+  category: DropPartnerCategory;
+  offerTitle: string;
+  discountEur: number;
+  requiredQnt: number;
+  address: string;
+  active: boolean;
+  createdAt?: string;
+}
+
+export interface DropVoucher {
+  id: string;
+  voucherCode: string;
+  miurCode: string;
+  uid: string;
+  displayName: string;
+  userCode: string;
+  partnerId: string;
+  partnerName: string;
+  offerTitle?: string;
+  discountEur?: number;
+  qntSpent: number;
+  signatureHash?: string;
+  status: 'active' | 'redeemed' | 'expired';
+  issuedAt: string;
+  expiresAt: string;
+  redeemedAt?: string;
+  redeemedByUid?: string;
+}
+
+export interface AbuseReport {
+  id: string;
+  miurCode: string;
+  reporterUid: string;
+  reportedUid: string;
+  context: 'peer_tutoring' | 'tournament' | 'chat';
+  targetId?: string;
+  reason: string;
+  createdAt: string;
+  status: 'open' | 'reviewed';
+}
+
+export type CampusNoticeCategory =
+  | 'tournament_published'
+  | 'tournament_revoked'
+  | 'fee_accepted'
+  | 'fee_revoked'
+  | 'voucher_redeemed'
+  | 'waiver_approved'
+  | 'waiver_missing'
+  | 'collaborator_revoked'
+  | 'access_banned'
+  | 'access_restored'
+  | 'committee_message';
+
+export type CampusNoticePriority = 'info' | 'action_required' | 'urgent';
+
+export interface SchoolStudentNotice {
+  id: string;
+  miurCode: string;
+  /** 'ALL' for school-wide tournament announcements, or the exact recipient student UID */
+  recipientUid: string;
+  recipientName?: string;
+  recipientCode?: string;
+  category: CampusNoticeCategory;
+  priority: CampusNoticePriority;
+  title: string;
+  message: string;
+  actionTab?: AppTabId;
+  relatedId?: string;
+  senderUid: string;
+  senderName: string;
+  senderRole?: string;
+  createdAt: string;
+  readAt?: string | null;
+  dismissedByUids?: string[];
+}
+
+export interface CampusPassSessionInfo {
+  sessionId: string;
+  passCode: string;
+  expiresAt: string;
+  entropyBits: number;
+}
+
+export interface SchoolStudentSummary {
+  uid: string;
+  displayName: string;
+  userCode: string;
+  className?: string;
+  waiverApproved?: boolean;
+  isBanned?: boolean;
+}
+
+

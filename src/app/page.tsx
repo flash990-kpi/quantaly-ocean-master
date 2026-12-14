@@ -49,6 +49,7 @@ function QuantalyRootContent() {
     vaultRecords,
     transactions,
     notifications,
+    studentNotices,
     showSearchModal,
     setShowSearchModal,
     workspaceConnected,
@@ -63,6 +64,7 @@ function QuantalyRootContent() {
     handleMarkAllNotificationsRead,
     handleSelectNotification,
     handleSendTestNotification,
+    handleAcknowledgeStudentNotice,
     handleLogout,
   } = useQuantalyApp();
 
@@ -169,6 +171,8 @@ function QuantalyRootContent() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         notifications={notifications}
+        studentNotices={studentNotices}
+        onAcknowledgeStudentNotice={handleAcknowledgeStudentNotice}
         onMarkNotificationRead={handleMarkNotificationRead}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectNotification={handleSelectNotification}

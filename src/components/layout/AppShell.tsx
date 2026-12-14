@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import SidebarNav from '@/components/layout/SidebarNav';
 import AppHeader from '@/components/layout/AppHeader';
 import MobileBottomNav from '@/components/layout/MobileBottomNav';
@@ -28,10 +29,23 @@ import type {
   MarketplaceItem,
   NewMarketplaceItemInput,
   QuantalyNotification,
+  SchoolStudentNotice,
   TokenTransaction,
   UserProfile,
   VaultItemRecord,
 } from '@/types';
+
+const CampusHubView = dynamic(
+  () => import('@/components/features/campus/CampusHubView'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="q-card-elevated rounded-2xl p-6 text-sm text-[#9A9DA6]">
+        Caricamento Polo Studentesco &amp; Tornei...
+      </div>
+    ),
+  }
+);
 
 interface AppShellProps {
   user: UserProfile;
@@ -39,6 +53,8 @@ interface AppShellProps {
   activeTab: AppTabId;
   setActiveTab: (tab: AppTabId) => void;
   notifications: QuantalyNotification[];
+  studentNotices?: SchoolStudentNotice[];
+  onAcknowledgeStudentNotice?: (noticeId: string) => Promise<void> | void;
   onMarkNotificationRead: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
   onSelectNotification?: (notif: QuantalyNotification) => void;
@@ -78,6 +94,8 @@ export default function AppShell({
   activeTab,
   setActiveTab,
   notifications,
+  studentNotices = [],
+  onAcknowledgeStudentNotice,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   onSelectNotification,
@@ -237,6 +255,8 @@ export default function AppShell({
               isConnectingWorkspace={isConnectingWorkspace}
               onConnectWorkspace={onConnectWorkspace}
               onNavigate={setActiveTab}
+              studentNotices={studentNotices}
+              onAcknowledgeStudentNotice={onAcknowledgeStudentNotice}
             />
           )}
 
@@ -307,6 +327,10 @@ export default function AppShell({
 
           {activeTab === 'awards' && (
             <AwardsView user={user} onRewardTokens={onRewardTokens} />
+          )}
+
+          {activeTab === 'campus' && (
+            <CampusHubView user={user} onRewardTokens={onRewardTokens} />
           )}
 
           {activeTab === 'profile' && (

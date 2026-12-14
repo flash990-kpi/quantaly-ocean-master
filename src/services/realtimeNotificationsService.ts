@@ -38,9 +38,10 @@ export function subscribeRealtimeNotifications(
   const tenantCode = normalizeClientMiurCode(user.miurCode || user.schoolCode);
   const seenEvents = new Set<string>();
   const unsubscribers: Unsubscribe[] = [];
+  let cancelled = false;
 
   const emitOnce = (event: RealtimeNotificationEvent) => {
-    if (seenEvents.has(event.eventKey)) return;
+    if (cancelled || seenEvents.has(event.eventKey)) return;
     seenEvents.add(event.eventKey);
     if (seenEvents.size > 400) {
       const oldest = seenEvents.values().next().value;
@@ -49,8 +50,13 @@ export function subscribeRealtimeNotifications(
     onEvent(event);
   };
 
-  // 1. Incoming School Chat Messages (chat_messages scoped to caller's MIUR tenant)
-  {
+  // Defer Watch stream attachment by one tick so React 19 StrictMode mount->cleanup->mount
+  // never aborts multiple Firestore targets simultaneously (avoids Firestore 11.x ca9 assertion).
+  const startTimer = setTimeout(() => {
+    if (cancelled) return;
+
+    // 1. Incoming School Chat Messages (chat_messages scoped to caller's MIUR tenant)
+    {
     let initialized = false;
     const q = query(
       collection(db, 'chat_messages'),
@@ -309,9 +315,12 @@ export function subscribeRealtimeNotifications(
       }
     );
     unsubscribers.push(unsub);
-  }
+    }
+  }, 120);
 
   return () => {
+    cancelled = true;
+    clearTimeout(startTimer);
     for (const unsub of unsubscribers) {
       try {
         unsub();

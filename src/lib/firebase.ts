@@ -76,7 +76,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 function createFirestoreInstance(): Firestore {
   const databaseId = firebaseConfig.firestoreDatabaseId;
   const settings = {
-    experimentalForceLongPolling: true,
+    experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
   };
   try {

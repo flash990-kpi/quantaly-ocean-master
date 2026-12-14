@@ -54,6 +54,106 @@ service cloud.firestore {
         && userMiurCode() == targetMiurCode;
     }
 
+    function isCampusBanned(miurCode) {
+      return !isLegalAdmin()
+        && !(hasVerifiedEmail() && request.auth.token.email.lower() == 'arunmason82@gmail.com')
+        && exists(/databases/$(database)/documents/school_campus_config/$(miurCode))
+        && ('bannedUids' in get(/databases/$(database)/documents/school_campus_config/$(miurCode)).data)
+        && request.auth.uid in get(/databases/$(database)/documents/school_campus_config/$(miurCode)).data.bannedUids;
+    }
+
+    function isCampusCommittee(miurCode) {
+      return isLegalAdmin() || (
+        hasVerifiedEmail() && request.auth.token.email.lower() == 'arunmason82@gmail.com'
+      ) || (
+        isSameSchool(miurCode)
+        && !isCampusBanned(miurCode)
+        && exists(/databases/$(database)/documents/school_campus_config/$(miurCode))
+        && (
+          request.auth.uid in get(/databases/$(database)/documents/school_campus_config/$(miurCode)).data.committeeUids
+          || (
+            hasVerifiedEmail()
+            && ('adminEmails' in get(/databases/$(database)/documents/school_campus_config/$(miurCode)).data)
+            && request.auth.token.email.lower() in get(/databases/$(database)/documents/school_campus_config/$(miurCode)).data.adminEmails
+          )
+        )
+      );
+    }
+
+    function isValidPeerTutoring(data) {
+      return data.keys().hasAll([
+        'miurCode',
+        'tutorUid',
+        'tutorName',
+        'tutorCode',
+        'subject',
+        'availabilitySlot',
+        'mode',
+        'status',
+        'conductAccepted',
+        'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'miurCode',
+        'tutorUid',
+        'tutorName',
+        'tutorCode',
+        'tutorLevel',
+        'verifiedStemScore',
+        'subject',
+        'availabilitySlot',
+        'mode',
+        'meetUrl',
+        'status',
+        'bookedByUid',
+        'bookedByName',
+        'conductAccepted',
+        'createdAt'
+      ])
+      && isValidMiurCode(data.miurCode)
+      && data.tutorUid is string && data.tutorUid.size() > 0 && data.tutorUid.size() <= 128
+      && data.tutorName is string && data.tutorName.size() > 0 && data.tutorName.size() <= 100
+      && data.tutorCode is string && data.tutorCode.size() >= 4 && data.tutorCode.size() <= 32
+      && data.subject is string && data.subject.size() > 0 && data.subject.size() <= 80
+      && data.availabilitySlot is string && data.availabilitySlot.size() > 0 && data.availabilitySlot.size() <= 120
+      && data.mode in ['in_person_hub', 'google_meet']
+      && (!('meetUrl' in data) || (data.meetUrl is string && data.meetUrl.size() <= 300 && (data.meetUrl == '' || data.meetUrl.matches('^https://meet\\.google\\.com/[a-zA-Z0-9\\-_/?=&]+$'))))
+      && data.status in ['open', 'booked', 'completed']
+      && data.conductAccepted == true
+      && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidAbuseReport(data) {
+      return data.keys().hasAll([
+        'miurCode',
+        'reporterUid',
+        'reportedUid',
+        'context',
+        'reason',
+        'createdAt',
+        'status'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'miurCode',
+        'reporterUid',
+        'reportedUid',
+        'context',
+        'targetId',
+        'reason',
+        'createdAt',
+        'status'
+      ])
+      && isValidMiurCode(data.miurCode)
+      && data.reporterUid == request.auth.uid
+      && data.reportedUid is string && data.reportedUid.size() > 0 && data.reportedUid.size() <= 128
+      && data.context in ['peer_tutoring', 'tournament', 'chat']
+      && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 600
+      && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64
+      && data.status == 'open';
+    }
+
     // Hardened 1:1 E2EE pair check: strictly 2 sorted UIDs separated by '__'
     function isPairParticipant(pairId) {
       return isSignedIn()
@@ -138,7 +238,7 @@ service cloud.firestore {
         && isValidMiurCode(request.resource.data.miurCode);
       // Strictly blocks client tampering of server-authoritative & immutable fields
       allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['qntTokens', 'role', 'uid'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['qntTokens', 'role', 'uid', 'waiverApproved'])
         && (!('userCode' in resource.data) || request.resource.data.userCode == resource.data.userCode)
         && (!('ageBracket' in request.resource.data) || request.resource.data.ageBracket in ['14_plus', 'under_14'])
         && (!('miurCode' in request.resource.data) || isValidMiurCode(request.resource.data.miurCode));
@@ -320,7 +420,94 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // 7. EXPLICIT DEFAULT-DENY CATCH-ALL (Defense in Depth)
+    // 7. POLO STUDENTESCO POMERIDIANO (MIUR-Isolated & Server-Authoritative)
+    // -------------------------------------------------------------------------
+    match /school_campus_config/{miurCode} {
+      allow read: if isSameSchool(miurCode) || isLegalAdmin();
+      allow write: if false;
+    }
+
+    match /school_tournaments/{tournamentId} {
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow write: if false;
+    }
+
+    match /school_treasury_ledger/{entryId} {
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow write: if false;
+    }
+
+    match /school_equipment_logs/{logId} {
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow write: if false;
+    }
+
+    match /school_drop_partners/{partnerId} {
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow write: if false;
+    }
+
+    match /school_drop_vouchers/{voucherId} {
+      allow read: if isOwner(resource.data.uid) || isCampusCommittee(resource.data.miurCode);
+      allow write: if false;
+    }
+
+    match /school_peer_tutoring/{sessionId} {
+      allow read: if isSameSchool(resource.data.miurCode);
+      allow create: if isSameSchool(request.resource.data.miurCode)
+        && !isCampusBanned(request.resource.data.miurCode)
+        && request.resource.data.tutorUid == request.auth.uid
+        && request.resource.data.conductAccepted == true
+        && isValidPeerTutoring(request.resource.data);
+      allow update: if isSameSchool(resource.data.miurCode)
+        && !isCampusBanned(resource.data.miurCode)
+        && request.resource.data.miurCode == resource.data.miurCode
+        && request.resource.data.tutorUid == resource.data.tutorUid
+        && request.resource.data.conductAccepted == true
+        && isValidPeerTutoring(request.resource.data)
+        && (
+          resource.data.tutorUid == request.auth.uid
+          || isCampusCommittee(resource.data.miurCode)
+          || (
+            resource.data.status == 'open'
+            && request.resource.data.status == 'booked'
+            && request.resource.data.bookedByUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'bookedByUid', 'bookedByName'])
+          )
+        );
+      allow delete: if isSameSchool(resource.data.miurCode)
+        && (resource.data.tutorUid == request.auth.uid || isCampusCommittee(resource.data.miurCode));
+    }
+
+    match /abuse_reports/{reportId} {
+      allow create: if isSignedIn()
+        && isSameSchool(request.resource.data.miurCode)
+        && request.resource.data.reporterUid == request.auth.uid
+        && isValidAbuseReport(request.resource.data);
+      allow read: if isCampusCommittee(resource.data.miurCode);
+      allow update, delete: if false;
+    }
+
+    match /school_student_notices/{noticeId} {
+      allow read: if isSameSchool(resource.data.miurCode)
+        && (
+          resource.data.recipientUid == request.auth.uid
+          || resource.data.recipientUid == 'ALL'
+          || isCampusCommittee(resource.data.miurCode)
+        );
+      allow write: if false;
+    }
+
+    match /campus_pass_challenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    match /campus_committee_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. EXPLICIT DEFAULT-DENY CATCH-ALL (Defense in Depth)
     // -------------------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;

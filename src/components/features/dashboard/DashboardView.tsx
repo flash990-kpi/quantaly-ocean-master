@@ -14,6 +14,8 @@ import {
   ListChecks,
   Video,
   Lock,
+  Swords,
+  ArrowRight,
   X,
 } from 'lucide-react';
 import {
@@ -27,9 +29,11 @@ import { useToast } from '@/context/ToastContext';
 import WorkspaceConnectBanner from '@/components/ui/WorkspaceConnectBanner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import AuroraBackdrop from '@/components/ui/AuroraBackdrop';
+import StudentNoticeHeroCard from '@/components/features/dashboard/StudentNoticeHeroCard';
 import { getSubjectAccent } from '@/lib/subjectColors';
 import type {
   AppTabId,
+  SchoolStudentNotice,
   UserProfile,
   WorkspaceCalendarEvent,
   WorkspaceCourse,
@@ -43,6 +47,8 @@ interface DashboardViewProps {
   isConnectingWorkspace: boolean;
   onConnectWorkspace: () => Promise<boolean>;
   onNavigate: (tab: AppTabId) => void;
+  studentNotices?: SchoolStudentNotice[];
+  onAcknowledgeStudentNotice?: (noticeId: string) => Promise<void> | void;
 }
 
 interface PendingConfirm {
@@ -59,6 +65,8 @@ export default function DashboardView({
   isConnectingWorkspace,
   onConnectWorkspace,
   onNavigate,
+  studentNotices = [],
+  onAcknowledgeStudentNotice,
 }: DashboardViewProps) {
   const { toast } = useToast();
   const [courses, setCourses] = useState<WorkspaceCourse[]>([]);
@@ -350,6 +358,15 @@ export default function DashboardView({
 
   return (
     <div className="space-y-6">
+      {/* FIRST CARD: Targeted Personal Student Notices & New School Tournaments (ONLY for this user) */}
+      {studentNotices.length > 0 && onAcknowledgeStudentNotice && (
+        <StudentNoticeHeroCard
+          notices={studentNotices}
+          onAcknowledge={onAcknowledgeStudentNotice}
+          onNavigate={onNavigate}
+        />
+      )}
+
       {/* Header Welcome & Primary Actions */}
       <div className="relative overflow-hidden q-card-elevated rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <AuroraBackdrop variant="header" />
@@ -862,6 +879,34 @@ export default function DashboardView({
           </div>
         </section>
       </div>
+
+      {/* Quick-Access Card: Polo Studentesco Pomeridiano */}
+      <section className="q-card-elevated rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <span className="w-10 h-10 rounded-xl bg-[#FF6B2B]/12 border border-[#FF6B2B]/30 text-[#FF6B2B] flex items-center justify-center flex-shrink-0">
+            <Swords className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FF6B2B]">
+              Polo Studentesco Pomeridiano
+            </p>
+            <h3 className="font-display text-base font-bold text-[#F5F5F7]">
+              Tornei d’Istituto, SOS Verifica &amp; Quantaly Drop
+            </h3>
+            <p className="text-xs text-[#C7C7CC] mt-0.5">
+              Tabelloni live, tutoraggio tra pari, attestati anti-frode 500 $QNT e Registro di Cassa trasparente.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('campus')}
+          className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center justify-center gap-2 flex-shrink-0 transition-colors"
+        >
+          <span>Apri Polo &amp; Tornei</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}

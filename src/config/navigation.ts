@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   HelpCircle,
   Trophy,
+  Swords,
   User,
   Shield,
   FileDown,
@@ -102,6 +103,13 @@ export const APP_NAV_ITEMS: NavItem[] = [
     subtitle: 'Verifiche della community con Crediti QNT',
     section: 'sfide',
     icon: HelpCircle,
+  },
+  {
+    id: 'campus',
+    label: 'Polo & Tornei',
+    subtitle: 'Tornei pomeridiani, SOS Verifica, Quantaly Drop e Cassa d’Istituto',
+    section: 'sfide',
+    icon: Swords,
   },
   {
     id: 'accessibility',

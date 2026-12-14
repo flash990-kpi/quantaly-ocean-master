@@ -21,6 +21,7 @@ import { communityService } from '@/services/communityService';
 import { ledgerService } from '@/services/ledgerService';
 import { marketplaceService } from '@/services/marketplaceService';
 import { subscribeRealtimeNotifications } from '@/services/realtimeNotificationsService';
+import { CAMPUS_NOTICES_UPDATED_EVENT, campusService } from '@/services/campusService';
 import { useToast } from '@/context/ToastContext';
 import type {
   AppTabId,
@@ -28,6 +29,7 @@ import type {
   NewMarketplaceItemInput,
   NotificationType,
   QuantalyNotification,
+  SchoolStudentNotice,
   TokenTransaction,
   UserInvite,
   UserProfile,
@@ -46,6 +48,7 @@ const VALID_SHORTCUT_TABS: ReadonlySet<string> = new Set([
   'marketplace',
   'quizzes',
   'awards',
+  'campus',
   'profile',
   'pitch',
   'legal',
@@ -70,6 +73,7 @@ export function useQuantalyApp() {
   const [transactions, setTransactions] = useState<TokenTransaction[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [notifications, setNotifications] = useState<QuantalyNotification[]>([]);
+  const [studentNotices, setStudentNotices] = useState<SchoolStudentNotice[]>([]);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [workspaceConnected, setWorkspaceConnected] = useState<boolean>(false);
   const [isConnectingWorkspace, setIsConnectingWorkspace] = useState(false);
@@ -167,7 +171,9 @@ export function useQuantalyApp() {
                     ? 'Apri Community'
                     : targetTab === 'awards'
                       ? 'Vai agli Awards'
-                      : undefined),
+                      : targetTab === 'campus'
+                        ? 'Apri Polo & Tornei'
+                        : undefined),
           onClick: targetTab ? () => setActiveTab(targetTab) : undefined,
         });
       }
@@ -217,6 +223,103 @@ export function useQuantalyApp() {
     // Re-subscribe only when identity or MIUR tenant changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUid, currentIsDemo, currentMiurCode, addNotification]);
+
+  // Targeted Student Notices (First Card on THIS specific user's Dashboard + OS/PWA Push Notification)
+  useEffect(() => {
+    if (!currentUid || currentIsDemo || typeof window === 'undefined') {
+      setStudentNotices([]);
+      return;
+    }
+
+    const storageKey = `quantaly_pushed_notices_v1_${currentUid}`;
+    const loadSeen = (): Set<string> => {
+      try {
+        const raw = sessionStorage.getItem(storageKey);
+        if (!raw) return new Set();
+        const arr = JSON.parse(raw) as unknown;
+        return Array.isArray(arr) ? new Set(arr.filter((v): v is string => typeof v === 'string')) : new Set();
+      } catch {
+        return new Set();
+      }
+    };
+    const saveSeen = (set: Set<string>) => {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(Array.from(set).slice(-120)));
+      } catch {
+        // ignore storage quota
+      }
+    };
+
+    let active = true;
+    const seenIds = loadSeen();
+
+    const syncNotices = async () => {
+      if (!active) return;
+      try {
+        const list = await campusService.fetchMyNotices();
+        if (!active) return;
+        setStudentNotices(list);
+
+        let updatedSeen = false;
+        for (const notice of list) {
+          if (!seenIds.has(notice.id)) {
+            seenIds.add(notice.id);
+            updatedSeen = true;
+            addNotification(
+              notice.title,
+              notice.message,
+              notice.category === 'fee_accepted' ||
+                notice.category === 'voucher_redeemed' ||
+                notice.category === 'waiver_approved' ||
+                notice.category === 'access_restored'
+                ? 'reward'
+                : 'message',
+              {
+                targetTab: notice.actionTab || 'campus',
+                showToast: true,
+                playSound: true,
+                actionLabel: 'Apri Polo & Tornei',
+              }
+            );
+          }
+        }
+        if (updatedSeen) saveSeen(seenIds);
+      } catch {
+        // Silent fallback when preview Admin SDK is unconfigured
+      }
+    };
+
+    void syncNotices();
+
+    const onUpdatedEvent = () => void syncNotices();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void syncNotices();
+    };
+    window.addEventListener(CAMPUS_NOTICES_UPDATED_EVENT, onUpdatedEvent);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncNotices();
+      }
+    }, 25_000);
+
+    return () => {
+      active = false;
+      window.removeEventListener(CAMPUS_NOTICES_UPDATED_EVENT, onUpdatedEvent);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [currentUid, currentIsDemo, currentMiurCode, addNotification]);
+
+  const handleAcknowledgeStudentNotice = useCallback(async (noticeId: string) => {
+    setStudentNotices((prev) => prev.filter((n) => n.id !== noticeId));
+    try {
+      await campusService.acknowledgeNotice(noticeId);
+    } catch {
+      // Keep UI responsive; next sync will reconcile if needed
+    }
+  }, []);
 
   // Subscribe to real Firestore Marketplace catalog, user purchases, and $QNT ledger
   useEffect(() => {
@@ -516,8 +619,10 @@ export function useQuantalyApp() {
     } catch {
       // ignore if user was in demo mode
     }
+    campusService.clearActivePassSession();
     setCachedAccessToken(null);
     setWorkspaceConnected(false);
+    setStudentNotices([]);
     setCurrentUser(null);
     setActiveTab('dashboard');
     toast({
@@ -555,6 +660,7 @@ export function useQuantalyApp() {
     transactions,
     invites,
     notifications,
+    studentNotices,
     showSearchModal,
     setShowSearchModal,
     workspaceConnected,
@@ -569,6 +675,7 @@ export function useQuantalyApp() {
     handleMarkAllNotificationsRead,
     handleSelectNotification,
     handleSendTestNotification,
+    handleAcknowledgeStudentNotice,
     handleLogout,
   };
 }

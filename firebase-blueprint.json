@@ -14,6 +14,8 @@
         "language": { "type": "string", "maxLength": 50 },
         "displayAge": { "type": "number" },
         "bio": { "type": "string", "maxLength": 1000 },
+        "className": { "type": "string", "maxLength": 32 },
+        "waiverApproved": { "type": "boolean" },
         "qntTokens": { "type": "number" },
         "level": { "type": "number" }
       },
@@ -66,6 +68,235 @@
         "updatedAt",
         "updatedBy"
       ]
+    },
+    "SchoolCampusConfig": {
+      "title": "SchoolCampusConfig",
+      "description": "Per-school MIUR committee authorization, roles, schedule info and approved afternoon insurance waivers",
+      "type": "object",
+      "properties": {
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "schoolName": { "type": "string", "maxLength": 140 },
+        "committeeUids": { "type": "array" },
+        "committeeRoles": { "type": "object" },
+        "adminEmails": { "type": "array" },
+        "approvedWaiverUids": { "type": "array" },
+        "bannedUids": { "type": "array" },
+        "bannedMembers": { "type": "array" },
+        "scheduleInfo": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["miurCode", "schoolName", "committeeUids", "committeeRoles", "updatedAt"]
+    },
+    "SchoolTournament": {
+      "title": "SchoolTournament",
+      "description": "Server-authoritative afternoon school tournament with participants and elimination bracket",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "title": { "type": "string", "maxLength": 120 },
+        "discipline": { "type": "string", "enum": ["tennistavolo", "freccette_soft", "biliardo", "docenti_vs_studenti"] },
+        "status": { "type": "string", "enum": ["open", "ongoing", "completed", "revoked"] },
+        "maxPlayers": { "type": "number", "enum": [8, 16, 32] },
+        "entryFeeEur": { "type": "number" },
+        "wildcardCostQnt": { "type": "number" },
+        "eventDate": { "type": "string", "maxLength": 64 },
+        "location": { "type": "string", "maxLength": 120 },
+        "participants": { "type": "array" },
+        "bracketMatches": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "revokedAt": { "type": "string", "maxLength": 64 },
+        "revokedReason": { "type": "string", "maxLength": 300 },
+        "revokedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "miurCode", "title", "discipline", "status", "maxPlayers", "entryFeeEur", "wildcardCostQnt", "eventDate", "location", "participants", "bracketMatches", "createdBy", "createdAt"]
+    },
+    "SchoolTreasuryLedgerEntry": {
+      "title": "SchoolTreasuryLedgerEntry",
+      "description": "Append-only transparent public school cash register movement (written exclusively via Admin SDK)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "enum": ["quota_torneo", "premio", "attrezzatura_inventario", "altro"] },
+        "amountEur": { "type": "number" },
+        "description": { "type": "string", "maxLength": 240 },
+        "receiptRef": { "type": "string", "maxLength": 120 },
+        "tournamentId": { "type": "string", "maxLength": 64 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "miurCode", "type", "category", "amountEur", "description", "receiptRef", "recordedByUid", "recordedByName", "createdAt"]
+    },
+    "SchoolEquipmentLog": {
+      "title": "SchoolEquipmentLog",
+      "description": "Student recreational equipment loan and return log tied to permanent userCode",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "studentCode": { "type": "string", "maxLength": 32 },
+        "itemDescription": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["checked_out", "returned", "damaged"] },
+        "checkedOutAt": { "type": "string", "maxLength": 64 },
+        "returnedAt": { "type": "string", "maxLength": 64 },
+        "operatorUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "miurCode", "studentUid", "studentName", "studentCode", "itemDescription", "status", "checkedOutAt", "operatorUid"]
+    },
+    "SchoolPeerTutoringSession": {
+      "title": "SchoolPeerTutoringSession",
+      "description": "SOS Verifica peer tutoring slot scoped by MIUR code with mandatory conduct acceptance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "tutorUid": { "type": "string", "maxLength": 128 },
+        "tutorName": { "type": "string", "maxLength": 100 },
+        "tutorCode": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "availabilitySlot": { "type": "string", "maxLength": 120 },
+        "mode": { "type": "string", "enum": ["in_person_hub", "google_meet"] },
+        "meetUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "booked", "completed"] },
+        "bookedByUid": { "type": "string", "maxLength": 128 },
+        "bookedByName": { "type": "string", "maxLength": 100 },
+        "conductAccepted": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "miurCode", "tutorUid", "tutorName", "tutorCode", "subject", "availabilitySlot", "mode", "status", "conductAccepted", "createdAt"]
+    },
+    "SchoolDropPartner": {
+      "title": "SchoolDropPartner",
+      "description": "Local school-partnered cafe, copyshop or bookshop offering Quantaly Drop discounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["punto_ristoro", "copisteria", "libreria"] },
+        "offerTitle": { "type": "string", "maxLength": 140 },
+        "discountEur": { "type": "number" },
+        "requiredQnt": { "type": "number" },
+        "address": { "type": "string", "maxLength": 180 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "miurCode", "businessName", "category", "offerTitle", "discountEur", "requiredQnt", "address", "active"]
+    },
+    "SchoolDropVoucher": {
+      "title": "SchoolDropVoucher",
+      "description": "Anti-fraud server-signed digital discount voucher generated by burning QNT credits",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "voucherCode": { "type": "string", "maxLength": 32 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "userCode": { "type": "string", "maxLength": 32 },
+        "partnerId": { "type": "string", "maxLength": 64 },
+        "partnerName": { "type": "string", "maxLength": 120 },
+        "qntSpent": { "type": "number" },
+        "signatureHash": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "redeemed", "expired"] },
+        "issuedAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "redeemedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "voucherCode", "miurCode", "uid", "displayName", "userCode", "partnerId", "partnerName", "qntSpent", "status", "issuedAt", "expiresAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Student safety abuse report scoped by school MIUR code, readable only by committee/admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "reporterUid": { "type": "string", "maxLength": 128 },
+        "reportedUid": { "type": "string", "maxLength": 128 },
+        "context": { "type": "string", "enum": ["peer_tutoring", "tournament", "chat"] },
+        "reason": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["open", "reviewed"] }
+      },
+      "required": ["id", "miurCode", "reporterUid", "reportedUid", "context", "reason", "createdAt", "status"]
+    },
+    "SchoolStudentNotice": {
+      "title": "SchoolStudentNotice",
+      "description": "Targeted personal student notice or school-wide tournament alert isolated by MIUR code",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "recipientCode": { "type": "string", "maxLength": 32 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "tournament_published",
+            "tournament_revoked",
+            "fee_accepted",
+            "fee_revoked",
+            "voucher_redeemed",
+            "waiver_approved",
+            "waiver_missing",
+            "collaborator_revoked",
+            "access_banned",
+            "access_restored",
+            "committee_message"
+          ]
+        },
+        "priority": { "type": "string", "enum": ["info", "action_required", "urgent"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 600 },
+        "actionTab": { "type": "string", "maxLength": 32 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "readAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "miurCode", "recipientUid", "category", "priority", "title", "message", "senderUid", "senderName", "createdAt"]
+    },
+    "CampusPassChallenge": {
+      "title": "CampusPassChallenge",
+      "description": "Server-only single-use mouse-entropy challenge nonce bound to authorized collaborator UID",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "serverNonce": { "type": "string", "maxLength": 128 },
+        "uaHash": { "type": "string", "maxLength": 64 },
+        "used": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "miurCode", "serverNonce", "uaHash", "used", "createdAt", "expiresAt"]
+    },
+    "CampusCommitteeSession": {
+      "title": "CampusCommitteeSession",
+      "description": "Server-only hashed ephemeral collaborator pass session generated from mouse entropy",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "miurCode": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "tokenHash": { "type": "string", "maxLength": 64 },
+        "passCodeHint": { "type": "string", "maxLength": 32 },
+        "uaHash": { "type": "string", "maxLength": 64 },
+        "entropyBits": { "type": "number" },
+        "revoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "miurCode", "tokenHash", "uaHash", "revoked", "createdAt", "expiresAt"]
     }
   },
   "firestore": {
@@ -80,6 +311,50 @@
     "/legal_config/admin_auth": {
       "schema": "LegalAdminAuthConfig",
       "description": "Admin authentication hash (scrypt) and dynamic authorized email allowlist"
+    },
+    "/school_campus_config/{miurCode}": {
+      "schema": "SchoolCampusConfig",
+      "description": "Per-school afternoon campus committee configuration and approved waivers"
+    },
+    "/school_tournaments/{tournamentId}": {
+      "schema": "SchoolTournament",
+      "description": "Per-school server-authoritative tournaments and live brackets"
+    },
+    "/school_treasury_ledger/{entryId}": {
+      "schema": "SchoolTreasuryLedgerEntry",
+      "description": "Append-only transparent public school cash register ledger"
+    },
+    "/school_equipment_logs/{logId}": {
+      "schema": "SchoolEquipmentLog",
+      "description": "Recreational equipment loan and return tracking per school"
+    },
+    "/school_peer_tutoring/{sessionId}": {
+      "schema": "SchoolPeerTutoringSession",
+      "description": "SOS Verifica peer tutoring sessions isolated by school MIUR code"
+    },
+    "/school_drop_partners/{partnerId}": {
+      "schema": "SchoolDropPartner",
+      "description": "Quantaly Drop local partner shops per school"
+    },
+    "/school_drop_vouchers/{voucherId}": {
+      "schema": "SchoolDropVoucher",
+      "description": "Verifiable anti-fraud digital vouchers redeemed via QNT credits"
+    },
+    "/abuse_reports/{reportId}": {
+      "schema": "AbuseReport",
+      "description": "Moderated student safety reports accessible only to authorized school committee"
+    },
+    "/school_student_notices/{noticeId}": {
+      "schema": "SchoolStudentNotice",
+      "description": "Targeted personal student notices and school-wide tournament alerts isolated by MIUR code"
+    },
+    "/campus_pass_challenges/{challengeId}": {
+      "schema": "CampusPassChallenge",
+      "description": "Server-only single-use mouse-entropy challenge nonces for committee access"
+    },
+    "/campus_committee_sessions/{sessionId}": {
+      "schema": "CampusCommitteeSession",
+      "description": "Server-only hashed ephemeral pass sessions for authorized school collaborators"
     }
   }
 }

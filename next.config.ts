@@ -3,6 +3,11 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   // Hide the Next.js floating "N" dev badge and its surrounding indicator card
   devIndicators: false,
+  // Keep production builds memory-safe inside 4GB containers while running dev server
+  experimental: {
+    webpackMemoryOptimizations: true,
+    cpus: 1,
+  },
   // Use standalone output for Docker/Cloud Run while letting Vercel use its native Next.js build pipeline
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
   serverExternalPackages: ['firebase-admin'],
