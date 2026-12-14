@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Use standalone output for Docker/Cloud Run while letting Vercel use its native Next.js build pipeline
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
+  serverExternalPackages: ['firebase-admin'],
   outputFileTracingIncludes: {
     '/api/pitch/pdf': ['./docs/**/*'],
     '/api/docs': ['./docs/**/*'],
