@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Hide the Next.js floating "N" dev badge and its surrounding indicator card
+  devIndicators: false,
   // Use standalone output for Docker/Cloud Run while letting Vercel use its native Next.js build pipeline
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
   outputFileTracingIncludes: {

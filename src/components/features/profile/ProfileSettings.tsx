@@ -53,7 +53,7 @@ export default function ProfileSettings({
   onSendTestNotification,
 }: ProfileSettingsProps) {
   const { toast } = useToast();
-  const { isOnline, isInstalled, clearOfflineCache, shareNative } = usePwa();
+  const { isOnline, isInstalled, platformLabel, clearOfflineCache, shareNative } = usePwa();
   const [clearingCache, setClearingCache] = useState(false);
   const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>(() =>
     getNotificationPermission()
@@ -513,18 +513,34 @@ export default function ProfileSettings({
       </section>
 
       {/* PWA, Offline Cache & Privacy Controls */}
-      <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#1E2026]">
-          <div className="flex items-center gap-2.5">
-            <Smartphone className="w-4 h-4 text-[#FF6B2B]" />
-            <div>
-              <h3 className="font-display text-base font-bold text-white">
-                App Mobile (PWA), Cache & Privacy
-              </h3>
-              <p className="text-xs text-[#9A9DA6]">
-                Stato rete: <strong className="text-white">{isOnline ? 'Online' : 'Offline'}</strong> ·
-                Modalità:{' '}
-                <strong className="text-white">{isInstalled ? 'App installata' : 'Browser web'}</strong>
+      <section className="q-card-elevated rounded-2xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1E2026]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#050506] border border-white/[0.1] p-1.5 shrink-0 flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={APP_LOGO_PATH}
+                alt="Quantaly App"
+                className="w-full h-full rounded-xl object-cover"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-[#FF6B2B] shrink-0" />
+                <h3 className="font-display text-base font-bold text-[#F5F5F7] truncate">
+                  App Quantaly (PWA), Cache &amp; Privacy
+                </h3>
+              </div>
+              <p className="text-xs text-[#C7C7CC] mt-0.5">
+                Rete: <strong className="text-[#F5F5F7]">{isOnline ? 'Online' : 'Offline'}</strong> ·{' '}
+                {isInstalled ? (
+                  <strong className="text-emerald-400">Installata come App nativa</strong>
+                ) : (
+                  <>
+                    Pronta per l’installazione su{' '}
+                    <strong className="text-[#F5F5F7]">{platformLabel}</strong>
+                  </>
+                )}
               </p>
             </div>
           </div>

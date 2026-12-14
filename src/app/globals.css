@@ -11,14 +11,14 @@
     --font-lexend: 'Lexend', 'Plus Jakarta Sans', sans-serif;
     --font-atkinson: 'Atkinson Hyperlegible', 'Plus Jakarta Sans', sans-serif;
 
-    /* Semantic Quantaly Obsidian Dark tokens */
+    /* Semantic Quantaly Jet Obsidian Dark tokens */
     --q-canvas: #000000;
-    --q-canvas-subtle: #050506;
-    --q-surface: #0D0E10;
-    --q-surface-elevated: #121316;
-    --q-surface-raised: #141518;
-    --q-border: #222429;
-    --q-border-subtle: #1E2026;
+    --q-canvas-subtle: #040406;
+    --q-surface: #07080B;
+    --q-surface-elevated: #08090C;
+    --q-surface-raised: #0D0E12;
+    --q-border: #1C1E24;
+    --q-border-subtle: #16181D;
     --q-text-primary: #F5F5F7;
     --q-text-body: #C7C7CC;
     --q-text-muted: #9A9DA6;
@@ -110,22 +110,57 @@
   }
 }
 
+/* Hide Next.js floating "N" dev badge and surrounding card/portal */
+nextjs-portal,
+[data-nextjs-toast],
+[data-next-badge-root],
+#__next-build-watcher {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* =========================================================================
-   SURGICAL ELEVATION HIERARCHY: TOP-LIT INTERACTIVE MODULES VS OPEN CANVAS
+   SURGICAL ELEVATION HIERARCHY: JET OBSIDIAN GLASS MODULES VS OPEN CANVAS
    ========================================================================= */
 
 .q-card-elevated {
-  background-color: #121316;
+  background-color: #07080B;
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.055) 0%,
-    rgba(255, 255, 255, 0.015) 42%,
-    rgba(255, 255, 255, 0) 100%
+    rgba(255, 255, 255, 0.022) 0%,
+    rgba(7, 8, 11, 0) 32%,
+    rgba(0, 0, 0, 0.35) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.085);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 16px 36px -24px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    0 14px 36px -24px rgba(0, 0, 0, 0.96);
+}
+
+/* Deepen dark-mode cards across the entire app so zero washed-out gray appears */
+html.dark .bg-\[\#0D0E10\],
+html.dark .bg-\[\#121316\] {
+  background-color: #07080B;
+}
+
+html.dark .bg-\[\#141518\],
+html.dark .bg-\[\#16171A\] {
+  background-color: #0D0E12;
+}
+
+html.dark .bg-\[\#1C1E24\] {
+  background-color: #12141A;
+}
+
+html.dark .hover\:bg-\[\#141518\]:hover,
+html.dark .hover\:bg-\[\#16171A\]:hover {
+  background-color: #0F1117;
+}
+
+html.dark .hover\:bg-\[\#1C1E24\]:hover {
+  background-color: #151820;
 }
 
 html.daylight .q-card-elevated {
@@ -146,6 +181,30 @@ html.daylight .q-card-elevated {
   color: var(--q-text-body);
 }
 
+/* Sleek dark scrollbar so no bright gray scrollbar slices through the Obsidian UI */
+html.dark {
+  color-scheme: dark;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+html.dark ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
 /* =========================================================================
    FULL-SITE AMBIENT AURORA CANVAS TRANSPARENCY
    When user enables Aurora on the whole site, open root canvases become
@@ -154,6 +213,11 @@ html.daylight .q-card-elevated {
 
 html[data-aurora-scope="full-site"] .q-shell-canvas {
   background-color: transparent;
+}
+
+html[data-aurora-scope="full-site"]:not(.daylight) .q-card-elevated {
+  background-color: rgba(7, 8, 11, 0.78);
+  backdrop-filter: blur(14px);
 }
 
 html[data-aurora-scope="full-site"] .q-header-surface {

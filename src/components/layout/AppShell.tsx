@@ -1,72 +1,27 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
 import SidebarNav from '@/components/layout/SidebarNav';
 import AppHeader from '@/components/layout/AppHeader';
 import MobileBottomNav from '@/components/layout/MobileBottomNav';
+import DashboardView from '@/components/features/dashboard/DashboardView';
+import WorkspaceView from '@/components/features/workspace/WorkspaceView';
+import MeetView from '@/components/features/meet/MeetView';
+import EncryptedChatView from '@/components/features/chat/EncryptedChatView';
+import CalendarView from '@/components/features/calendar/CalendarView';
+import FormsView from '@/components/features/forms/FormsView';
+import CommunityView from '@/components/features/community/CommunityView';
+import AccessibilitySettingsView from '@/components/features/accessibility/AccessibilitySettingsView';
+import MarketplaceView from '@/components/features/marketplace/MarketplaceView';
+import QuizzesView from '@/components/features/quizzes/QuizzesView';
+import AwardsView from '@/components/features/awards/AwardsView';
+import ProfileSettings from '@/components/features/profile/ProfileSettings';
+import DocumentationHubView from '@/components/features/docs/DocumentationHubView';
+import LegalPolicyView from '@/components/features/legal/LegalPolicyView';
+import UserSearchModal from '@/components/modals/UserSearchModal';
 import { extractAuroraConfig, saveLocalAuroraConfig } from '@/components/ui/AuroraBackdrop';
 import { DEFAULT_NEURO_SETTINGS } from '@/config/defaults';
 import { legalService } from '@/services/legalService';
-
-function TabLoadingSkeleton() {
-  return (
-    <div className="space-y-5 animate-pulse" aria-busy="true" aria-label="Caricamento sezione...">
-      <div className="h-28 rounded-2xl bg-[#0D0E10] border border-[#1E2026]" />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
-        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
-        <div className="h-36 rounded-xl bg-[#0D0E10] border border-[#1E2026]" />
-      </div>
-    </div>
-  );
-}
-
-const DashboardView = dynamic(() => import('@/components/features/dashboard/DashboardView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const WorkspaceView = dynamic(() => import('@/components/features/workspace/WorkspaceView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const MeetView = dynamic(() => import('@/components/features/meet/MeetView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const EncryptedChatView = dynamic(() => import('@/components/features/chat/EncryptedChatView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const CalendarView = dynamic(() => import('@/components/features/calendar/CalendarView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const FormsView = dynamic(() => import('@/components/features/forms/FormsView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const CommunityView = dynamic(() => import('@/components/features/community/CommunityView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const AccessibilitySettingsView = dynamic(
-  () => import('@/components/features/accessibility/AccessibilitySettingsView'),
-  { loading: () => <TabLoadingSkeleton /> }
-);
-const MarketplaceView = dynamic(() => import('@/components/features/marketplace/MarketplaceView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const QuizzesView = dynamic(() => import('@/components/features/quizzes/QuizzesView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const AwardsView = dynamic(() => import('@/components/features/awards/AwardsView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const ProfileSettings = dynamic(() => import('@/components/features/profile/ProfileSettings'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const DocumentationHubView = dynamic(
-  () => import('@/components/features/docs/DocumentationHubView'),
-  { loading: () => <TabLoadingSkeleton /> }
-);
-const LegalPolicyView = dynamic(() => import('@/components/features/legal/LegalPolicyView'), {
-  loading: () => <TabLoadingSkeleton />,
-});
-const UserSearchModal = dynamic(() => import('@/components/modals/UserSearchModal'));
 import type {
   AppTabId,
   IrlenOverlayMode,

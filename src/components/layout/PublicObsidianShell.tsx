@@ -7,6 +7,7 @@ import { APP_LOGO_PATH } from '@/config/defaults';
 import { legalService } from '@/services/legalService';
 import { useThemeAppearance } from '@/lib/theme';
 import { useAuroraConfig } from '@/components/ui/AuroraBackdrop';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import CookieConsentBanner from '@/components/legal/CookieConsentBanner';
 
 interface PublicObsidianShellProps {
@@ -296,6 +297,9 @@ export default function PublicObsidianShell({
                   <Link href="/docs" className="hover:text-[#F5F5F7] transition-colors">
                     Hub Documentazione
                   </Link>
+                </li>
+                <li>
+                  <PwaInstallButton variant="footer-link" />
                 </li>
               </ul>
             </div>

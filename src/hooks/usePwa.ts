@@ -7,10 +7,22 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export type PwaPlatform =
+  | 'ios'
+  | 'android'
+  | 'desktop-chromium'
+  | 'desktop-safari'
+  | 'desktop-other';
+
+export type PwaInstallState = 'idle' | 'prompting' | 'installed' | 'dismissed';
+
 export interface UsePwaResult {
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
+  platform: PwaPlatform;
+  platformLabel: string;
+  installState: PwaInstallState;
   isOnline: boolean;
   updateAvailable: boolean;
   promptInstall: () => Promise<boolean>;
@@ -20,10 +32,92 @@ export interface UsePwaResult {
   shareNative: (payload: { title: string; text: string; url?: string }) => Promise<boolean>;
 }
 
+// Module-level shared store so navigating between tabs/pages never loses the captured install prompt
+let sharedDeferredPrompt: BeforeInstallPromptEvent | null = null;
+let sharedInstalled = false;
+let globalListenersBound = false;
+const promptSubscribers = new Set<() => void>();
+
+function notifyPromptSubscribers() {
+  promptSubscribers.forEach((fn) => fn());
+}
+
+function detectStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+    Boolean((window.navigator as unknown as { standalone?: boolean }).standalone)
+  );
+}
+
+function detectPlatform(): { platform: PwaPlatform; label: string; isIOS: boolean } {
+  if (typeof window === 'undefined') {
+    return { platform: 'desktop-other', label: 'Desktop', isIOS: false };
+  }
+  const ua = window.navigator.userAgent || '';
+  const isTouchMac =
+    /Macintosh/i.test(ua) &&
+    typeof window.navigator.maxTouchPoints === 'number' &&
+    window.navigator.maxTouchPoints > 1;
+  const isIOS = (/iPad|iPhone|iPod/i.test(ua) && !('MSStream' in window)) || isTouchMac;
+
+  if (isIOS) {
+    return { platform: 'ios', label: 'iPhone / iPad', isIOS: true };
+  }
+  if (/Android/i.test(ua)) {
+    return { platform: 'android', label: 'Android', isIOS: false };
+  }
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Brave/i.test(ua);
+  if (isSafari) {
+    return { platform: 'desktop-safari', label: 'Mac Safari', isIOS: false };
+  }
+  if (/Chrome|Chromium|Edg|OPR|Brave/i.test(ua)) {
+    return { platform: 'desktop-chromium', label: 'Desktop', isIOS: false };
+  }
+  return { platform: 'desktop-other', label: 'Browser Desktop', isIOS: false };
+}
+
+function ensureGlobalPwaListeners() {
+  if (typeof window === 'undefined' || globalListenersBound) return;
+  globalListenersBound = true;
+  sharedInstalled = detectStandalone();
+
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    sharedDeferredPrompt = e as BeforeInstallPromptEvent;
+    notifyPromptSubscribers();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    sharedInstalled = true;
+    sharedDeferredPrompt = null;
+    notifyPromptSubscribers();
+  });
+
+  const mediaQuery = window.matchMedia('(display-mode: standalone)');
+  if (typeof mediaQuery.addEventListener === 'function') {
+    mediaQuery.addEventListener('change', (ev) => {
+      if (ev.matches) {
+        sharedInstalled = true;
+        sharedDeferredPrompt = null;
+        notifyPromptSubscribers();
+      }
+    });
+  }
+}
+
 export function usePwa(): UsePwaResult {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => sharedDeferredPrompt
+  );
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => sharedInstalled);
+  const [platformInfo, setPlatformInfo] = useState<{
+    platform: PwaPlatform;
+    label: string;
+    isIOS: boolean;
+  }>({ platform: 'desktop-other', label: 'Desktop', isIOS: false });
+  const [installState, setInstallState] = useState<PwaInstallState>('idle');
   const [isOnline, setIsOnline] = useState(true);
   const [updateAvailable, setUpdateAvailable] = useState(false);
 
@@ -33,31 +127,27 @@ export function usePwa(): UsePwaResult {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
-    setIsInstalled(standalone);
+    ensureGlobalPwaListeners();
 
-    const ua = window.navigator.userAgent || '';
-    const iosDetected = /iPad|iPhone|iPod/i.test(ua) && !('MSStream' in window);
-    setIsIOS(iosDetected);
+    const syncFromShared = () => {
+      const standaloneNow = sharedInstalled || detectStandalone();
+      setIsInstalled(standaloneNow);
+      setDeferredPrompt(sharedDeferredPrompt);
+      if (standaloneNow) {
+        setInstallState('installed');
+      }
+    };
 
+    syncFromShared();
+    promptSubscribers.add(syncFromShared);
+
+    setPlatformInfo(detectPlatform());
     setIsOnline(window.navigator.onLine);
+
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onAppInstalled);
 
     // Register unified Service Worker with safe, opt-in update flow
     let onControllerChange: (() => void) | null = null;
@@ -87,7 +177,6 @@ export function usePwa(): UsePwaResult {
         });
 
       onControllerChange = () => {
-        // Reload ONLY when the user explicitly clicked "Aggiorna" on the discreet toast
         if (userApprovedReloadRef.current) {
           userApprovedReloadRef.current = false;
           window.location.reload();
@@ -97,10 +186,9 @@ export function usePwa(): UsePwaResult {
     }
 
     return () => {
+      promptSubscribers.delete(syncFromShared);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onAppInstalled);
       if (onControllerChange && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
       }
@@ -108,15 +196,28 @@ export function usePwa(): UsePwaResult {
   }, []);
 
   const promptInstall = useCallback(async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
-    if (choice.outcome === 'accepted') {
-      setIsInstalled(true);
-      return true;
+    const activePrompt = sharedDeferredPrompt || deferredPrompt;
+    if (!activePrompt) return false;
+    try {
+      setInstallState('prompting');
+      await activePrompt.prompt();
+      const choice = await activePrompt.userChoice;
+      sharedDeferredPrompt = null;
+      setDeferredPrompt(null);
+      notifyPromptSubscribers();
+      if (choice.outcome === 'accepted') {
+        sharedInstalled = true;
+        setIsInstalled(true);
+        setInstallState('installed');
+        notifyPromptSubscribers();
+        return true;
+      }
+      setInstallState('dismissed');
+      return false;
+    } catch {
+      setInstallState('idle');
+      return false;
     }
-    return false;
   }, [deferredPrompt]);
 
   const applyUpdate = useCallback(() => {
@@ -162,7 +263,10 @@ export function usePwa(): UsePwaResult {
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
-    isIOS,
+    isIOS: platformInfo.isIOS,
+    platform: platformInfo.platform,
+    platformLabel: platformInfo.label,
+    installState,
     isOnline,
     updateAvailable,
     promptInstall,
