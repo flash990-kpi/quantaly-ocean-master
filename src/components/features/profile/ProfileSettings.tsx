@@ -20,7 +20,16 @@ import {
   Volume2,
   VolumeX,
   Send,
+  MailCheck,
+  Mail,
+  RefreshCw,
 } from 'lucide-react';
+import { auth } from '@/lib/firebase';
+import {
+  sendQuantalyChangeEmail,
+  sendQuantalyPasswordResetEmail,
+  sendQuantalyVerificationEmail,
+} from '@/services/authEmailService';
 import { normalizeClientMiurCode, userService } from '@/services/userService';
 import { legalService } from '@/services/legalService';
 import {
@@ -69,6 +78,116 @@ export default function ProfileSettings({
   const [language, setLanguage] = useState(user.language || 'Italiano');
   const [saving, setSaving] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [emailVerified, setEmailVerified] = useState<boolean>(
+    () => Boolean(auth.currentUser?.emailVerified)
+  );
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState('');
+  const [changingEmail, setChangingEmail] = useState(false);
+  const [reloadingAuth, setReloadingAuth] = useState(false);
+
+  const handleSendEmailVerification = async () => {
+    const fbUser = auth.currentUser;
+    if (!fbUser || user.isDemoUser) return;
+    setSendingVerify(true);
+    try {
+      await sendQuantalyVerificationEmail(fbUser, user.displayName);
+      toast({
+        title: 'Email di verifica inviata',
+        description: `Controlla la casella ${fbUser.email || user.email} e clicca il link di conferma.`,
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string; message?: string };
+      toast({
+        title: 'Impossibile inviare la verifica',
+        description:
+          fbErr.code === 'auth/too-many-requests'
+            ? 'Hai già richiesto una verifica da poco. Attendi qualche minuto.'
+            : fbErr.message || 'Riprova tra poco.',
+        variant: 'error',
+      });
+    } finally {
+      setSendingVerify(false);
+    }
+  };
+
+  const handleRefreshEmailStatus = async () => {
+    const fbUser = auth.currentUser;
+    if (!fbUser) return;
+    setReloadingAuth(true);
+    try {
+      await fbUser.reload();
+      setEmailVerified(Boolean(fbUser.emailVerified));
+      toast({
+        title: fbUser.emailVerified ? 'Email verificata' : 'Verifica ancora in attesa',
+        description: fbUser.emailVerified
+          ? 'Il tuo indirizzo email risulta confermato.'
+          : 'Apri il link ricevuto via email e poi premi di nuovo aggiorna.',
+        variant: fbUser.emailVerified ? 'success' : 'info',
+      });
+    } finally {
+      setReloadingAuth(false);
+    }
+  };
+
+  const handleSendPasswordReset = async () => {
+    const targetEmail = auth.currentUser?.email || user.email;
+    if (!targetEmail || user.isDemoUser) return;
+    setSendingReset(true);
+    try {
+      await sendQuantalyPasswordResetEmail(targetEmail);
+      toast({
+        title: 'Email di reimpostazione inviata',
+        description: `Abbiamo inviato il link per cambiare password a ${targetEmail}.`,
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string; message?: string };
+      toast({
+        title: 'Errore invio reimpostazione',
+        description:
+          fbErr.code === 'auth/too-many-requests'
+            ? 'Troppi tentativi ravvicinati. Attendi qualche minuto.'
+            : fbErr.message || 'Riprova tra poco.',
+        variant: 'error',
+      });
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const handleRequestEmailChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fbUser = auth.currentUser;
+    const nextEmail = newEmailInput.trim();
+    if (!fbUser || user.isDemoUser || !nextEmail || !nextEmail.includes('@')) return;
+    setChangingEmail(true);
+    try {
+      await sendQuantalyChangeEmail(fbUser, nextEmail, user.displayName);
+      setNewEmailInput('');
+      toast({
+        title: 'Conferma inviata alla nuova email',
+        description: `Apri il link inviato a ${nextEmail} per completare il cambio indirizzo.`,
+        variant: 'success',
+      });
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string; message?: string };
+      toast({
+        title: 'Cambio email non completato',
+        description:
+          fbErr.code === 'auth/requires-recent-login'
+            ? 'Per sicurezza, esci e rientra nel tuo account prima di modificare l’indirizzo email.'
+            : fbErr.code === 'auth/email-already-in-use'
+              ? 'Questo indirizzo email è già collegato a un altro account.'
+              : fbErr.message || 'Verifica l’indirizzo inserito e riprova.',
+        variant: 'error',
+      });
+    } finally {
+      setChangingEmail(false);
+    }
+  };
 
   const handleEnableNotifications = async () => {
     const res = await requestNotificationPermission();
@@ -439,6 +558,93 @@ export default function ProfileSettings({
           </button>
         </div>
       </form>
+
+      {/* Firebase Account Security: Email Verification, Password Reset & Email Change */}
+      {!user.isDemoUser && (
+        <section className="q-card-elevated rounded-2xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#1E2026]">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#FF6B2B]/12 border border-[#FF6B2B]/25 text-[#FF6B2B] flex items-center justify-center shrink-0">
+                <MailCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-[#F5F5F7]">
+                  Sicurezza Account, Verifica Email &amp; Password
+                </h3>
+                <p className="text-xs text-[#C7C7CC] mt-0.5 truncate">
+                  Email attiva: <strong className="text-[#F5F5F7]">{user.email}</strong> ·{' '}
+                  {emailVerified ? (
+                    <strong className="text-emerald-400">Verificata</strong>
+                  ) : (
+                    <strong className="text-amber-400">In attesa di verifica</strong>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!emailVerified && (
+                <>
+                  <button
+                    type="button"
+                    disabled={sendingVerify}
+                    onClick={() => void handleSendEmailVerification()}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FF6B2B] hover:bg-[#FF7E45] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{sendingVerify ? 'Invio...' : 'Invia email di verifica'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reloadingAuth}
+                    onClick={() => void handleRefreshEmailStatus()}
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${reloadingAuth ? 'animate-spin' : ''}`} />
+                    <span>Aggiorna</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                disabled={sendingReset}
+                onClick={() => void handleSendPasswordReset()}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#141518] hover:bg-[#1C1E24] border border-[#262930] text-xs font-medium text-white flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#FF6B2B]" />
+                <span>{sendingReset ? 'Invio...' : 'Reimposta password via email'}</span>
+              </button>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleRequestEmailChange}
+            className="flex flex-col sm:flex-row sm:items-end gap-3"
+          >
+            <div className="flex-1 space-y-1.5">
+              <label className="text-xs font-medium text-[#C7C7CC]">
+                Modifica indirizzo email (invia link di conferma al nuovo indirizzo)
+              </label>
+              <input
+                type="email"
+                required
+                value={newEmailInput}
+                onChange={(e) => setNewEmailInput(e.target.value)}
+                placeholder="nuova.email@scuola.it"
+                className="w-full bg-[#050506] border border-[#222429] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#6B6E77] focus:outline-none focus:border-[#FF6B2B]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={changingEmail || !newEmailInput.trim()}
+              className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#E5E7EB] text-[#050506] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{changingEmail ? 'Invio conferma...' : 'Aggiorna email'}</span>
+            </button>
+          </form>
+        </section>
+      )}
 
       {/* Real-time Notifications Controls */}
       <section className="bg-[#0D0E10] border border-[#222429] rounded-2xl p-6 space-y-4">

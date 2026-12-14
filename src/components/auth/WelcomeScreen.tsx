@@ -9,10 +9,15 @@ import {
   signInWithGoogleWorkspace,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  updateProfile,
   onAuthStateChanged,
   getRedirectResult,
   setCachedAccessToken,
 } from '@/lib/firebase';
+import {
+  sendQuantalyPasswordResetEmail,
+  sendQuantalyVerificationEmail,
+} from '@/services/authEmailService';
 import { derivePermanentUserCode } from '@/lib/cryptoE2E';
 import { normalizeClientMiurCode, userService } from '@/services/userService';
 import { legalService } from '@/services/legalService';
@@ -28,6 +33,7 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowLeft,
+  CheckCircle2,
   ShieldCheck,
   Building2,
 } from 'lucide-react';
@@ -96,7 +102,9 @@ export default function WelcomeScreen({
   const [ageBracket, setAgeBracket] = useState<'14_plus' | 'under_14'>('14_plus');
   const [parentalConsentDeclared, setParentalConsentDeclared] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -148,6 +156,7 @@ export default function WelcomeScreen({
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
 
     if (authMode === 'register' && !validateAgeGate()) {
       return;
@@ -161,6 +170,14 @@ export default function WelcomeScreen({
           throw new Error('Inserisci il tuo nome e cognome.');
         }
         const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        // Set Firebase Auth displayName so %DISPLAY_NAME% in verification emails is populated
+        await updateProfile(userCred.user, { displayName: displayName.trim() }).catch(
+          () => undefined
+        );
+        // Trigger Quantaly branded verification email (falls back to Firebase default if Brevo/Resend not configured)
+        await sendQuantalyVerificationEmail(userCred.user, displayName.trim()).catch(
+          () => undefined
+        );
         const profile = await userService.syncProfile(
           buildBaseProfile(userCred.user, email.trim(), {
             displayName: displayName.trim(),
@@ -197,8 +214,37 @@ export default function WelcomeScreen({
     }
   };
 
+  const handlePasswordReset = async () => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes('@')) {
+      setErrorMsg('Inserisci prima il tuo indirizzo email nel campo qui sotto per reimpostare la password.');
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      await sendQuantalyPasswordResetEmail(trimmed);
+      setInfoMsg(
+        `Email di reimpostazione inviata a ${trimmed}. Controlla la posta (o la cartella Spam) e segui il link.`
+      );
+    } catch (err: unknown) {
+      const firebaseErr = err as { code?: string; message?: string };
+      if (firebaseErr.code === 'auth/invalid-email') {
+        setErrorMsg('Indirizzo email non valido.');
+      } else if (firebaseErr.code === 'auth/too-many-requests') {
+        setErrorMsg('Troppi tentativi ravvicinati. Attendi qualche minuto e riprova.');
+      } else {
+        setErrorMsg(firebaseErr.message || 'Impossibile inviare l’email di reimpostazione.');
+      }
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
+    setInfoMsg(null);
     if (!validateAgeGate()) {
       return;
     }
@@ -391,6 +437,16 @@ export default function WelcomeScreen({
             </div>
           )}
 
+          {infoMsg && (
+            <div
+              role="status"
+              className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/35 text-emerald-200 text-xs flex items-start gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{infoMsg}</span>
+            </div>
+          )}
+
           {/* Primary Google Workspace Sign-In */}
           <button
             type="button"
@@ -547,7 +603,19 @@ export default function WelcomeScreen({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[#CBD5E1]">Password</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-[#CBD5E1]">Password</label>
+                {authMode === 'login' && (
+                  <button
+                    type="button"
+                    disabled={resettingPassword}
+                    onClick={() => void handlePasswordReset()}
+                    className="text-[11px] font-medium text-[#FF6B2B] hover:text-[#FF7E45] transition-colors disabled:opacity-50"
+                  >
+                    {resettingPassword ? 'Invio email...' : 'Password dimenticata?'}
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#6B6E77] absolute left-3.5 top-3" />
                 <input

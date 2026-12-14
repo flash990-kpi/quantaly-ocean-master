@@ -7,8 +7,17 @@ import {
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
+  applyActionCode,
+  checkActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  updateProfile,
   signOut,
   onAuthStateChanged,
+  type ActionCodeSettings,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -29,7 +38,18 @@ const firebaseConfig = firebaseConfigJson as AppletFirebaseConfig;
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
+auth.languageCode = 'it';
 export const googleProvider = new GoogleAuthProvider();
+
+export function getAuthActionCodeSettings(nextPath = '/'): ActionCodeSettings | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const origin = window.location.origin;
+  if (!origin || !origin.startsWith('http')) return undefined;
+  return {
+    url: `${origin}${nextPath}`,
+    handleCodeInApp: false,
+  };
+}
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/classroom.courses',
@@ -230,6 +250,14 @@ export {
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
+  applyActionCode,
+  checkActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  updateProfile,
   signOut,
   onAuthStateChanged,
 };
